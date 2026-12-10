@@ -48,6 +48,17 @@ function Menu({ isEmbedded = false }) {
 
   const [settings, setSettings] = useState(null);
 
+  const handleRetryMenu = async () => {
+    setIsLoading(true);
+    const [items, stngs] = await Promise.all([
+      getMenuItems(true),
+      getSettings(true)
+    ]);
+    setMenuItems(items);
+    setSettings(stngs);
+    setIsLoading(false);
+  };
+
   useEffect(() => {
     let mounted = true;
     const fetchMenu = async () => {
@@ -148,7 +159,18 @@ function Menu({ isEmbedded = false }) {
           
             {/* Main Content */}
             <div>
-              {menuItems.filter(item => normalizeText(item.name).includes(normalizeText(searchTerm))).length === 0 && (
+              {isLoading && (
+                <div className="empty-search-state glass" role="status">
+                  <p>Cargando nuestra carta...</p>
+                </div>
+              )}
+              {!isLoading && menuItems.length === 0 && (
+                <div className="empty-search-state glass" role="alert">
+                  <p>No pudimos cargar el menú en este momento. Verifica tu conexión e inténtalo de nuevo.</p>
+                  <button className="cta-button" onClick={handleRetryMenu}>Reintentar conexión</button>
+                </div>
+              )}
+              {!isLoading && menuItems.length > 0 && menuItems.filter(item => !item.category?.startsWith('Extras - ') && normalizeText(item.name).includes(normalizeText(searchTerm))).length === 0 && (
                 <div className="empty-search-state glass">
                   <p>No encontramos productos que coincidan con "{searchTerm}"</p>
                   <button className="cta-button" onClick={() => setSearchTerm('')}>Ver todo el menú</button>

@@ -189,12 +189,47 @@ describe('2. Pruebas de Integración de Componentes, Seguridad de Código y No F
     assert.equal(sanitizeInputText('A'.repeat(200), 50).length, 50);
   });
 
-  it('ISO/IEC 27002 A.8.20 / A.8.26: vercel.json incluye cabeceras de seguridad HTTP (HSTS, X-Frame-Options, nosniff)', () => {
+  it('ISO/IEC 27002 A.8.20 / A.8.26: vercel.json incluye cabeceras de seguridad HTTP (HSTS, X-Frame-Options, nosniff) y cron keep-alive seguro', () => {
     const vercelCfg = JSON.parse(fs.readFileSync(path.join(rootDir, 'vercel.json'), 'utf8'));
     const headerKeys = vercelCfg.headers[0].headers.map(h => h.key);
     assert.ok(headerKeys.includes('X-Content-Type-Options'));
     assert.ok(headerKeys.includes('X-Frame-Options'));
     assert.ok(headerKeys.includes('Strict-Transport-Security'));
+    assert.equal(vercelCfg.crons?.[0]?.path, '/api/keepalive');
+    assert.equal(vercelCfg.rewrites?.[0]?.source.includes('api/'), true);
+  });
+
+  it('SE-07 & Fiabilidad: api/keepalive.js exige CRON_SECRET con timingSafeEqual sin credenciales hardcodeadas y db.js reintenta errores de red', async () => {
+    const keepaliveCode = fs.readFileSync(path.join(rootDir, 'api/keepalive.js'), 'utf8');
+    assert.equal(keepaliveCode.includes('eyJhbGci'), false);
+    assert.equal(keepaliveCode.includes('supabase.co'), false);
+    assert.equal(keepaliveCode.includes('timingSafeEqual'), true);
+
+    const { default: handler } = await import('../../api/keepalive.js');
+    const makeRes = () => {
+      const r = {
+        statusCode: 200,
+        headers: {},
+        body: null,
+        setHeader(k, v) { this.headers[k] = v; },
+        status(code) { this.statusCode = code; return this; },
+        json(payload) { this.body = payload; return this; }
+      };
+      return r;
+    };
+
+    const res405 = makeRes();
+    await handler({ method: 'POST', headers: {} }, res405);
+    assert.equal(res405.statusCode, 405);
+
+    process.env.CRON_SECRET = 'test_secret_123456';
+    const res401 = makeRes();
+    await handler({ method: 'GET', headers: { authorization: 'Bearer wrong' } }, res401);
+    assert.equal(res401.statusCode, 401);
+    delete process.env.CRON_SECRET;
+
+    const dbCode = fs.readFileSync(path.join(rootDir, 'src/services/db.js'), 'utf8');
+    assert.equal(dbCode.includes('queryWithRetry'), true);
   });
 
   it('ISO/IEC 25010 Fiabilidad: App.jsx integra ErrorBoundary para tolerancia a fallos', () => {

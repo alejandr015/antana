@@ -17,20 +17,35 @@ export const AuthProvider = ({ children }) => {
   const verifyAdminStatus = async (currentUser) => {
     if (!currentUser) {
       setIsAdmin(false);
-      return;
+      return false;
     }
-    try {
-      const normalizedEmail = currentUser.email?.toLowerCase().trim();
-      const { data, error } = await supabase
-        .from('admin_users')
-        .select('id')
-        .eq('email', normalizedEmail)
-        .single();
-        
-      setIsAdmin(!!data && !error);
-    } catch (e) {
-      setIsAdmin(false);
+    const normalizedEmail = currentUser.email?.toLowerCase().trim();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const { data, error } = await supabase
+          .from('admin_users')
+          .select('id')
+          .eq('email', normalizedEmail)
+          .single();
+
+        if (!error && data) {
+          setIsAdmin(true);
+          return true;
+        }
+        // PGRST116 = 0 filas encontradas (el usuario autenticado no es admin)
+        if (error?.code === 'PGRST116') {
+          setIsAdmin(false);
+          return false;
+        }
+      } catch {
+        // Error de red transitorio: reintentar una vez
+      }
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+      }
     }
+    setIsAdmin(false);
+    return false;
   };
 
   useEffect(() => {
@@ -72,7 +87,8 @@ export const AuthProvider = ({ children }) => {
       email: email.toLowerCase().trim(),
       password,
     });
-    return { data, error };
+    const adminVerified = !error && data?.user ? await verifyAdminStatus(data.user) : false;
+    return { data, error, isAdmin: adminVerified };
   };
   
   // Registrarse con correo y contraseña

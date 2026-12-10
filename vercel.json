@@ -26,9 +26,15 @@
       ]
     }
   ],
+  "crons": [
+    {
+      "path": "/api/keepalive",
+      "schedule": "30 21 * * *"
+    }
+  ],
   "rewrites": [
     {
-      "source": "/((?!assets/|.*\\..*).*)",
+      "source": "/((?!api/|assets/|.*\\..*).*)",
       "destination": "/index.html"
     }
   ]

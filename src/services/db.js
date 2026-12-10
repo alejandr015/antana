@@ -12,6 +12,38 @@ let settingsCacheTimestamp = 0;
 let settingsInflight = null;
 const CACHE_DURATION = 1000 * 60 * 5; // 5 minutos de caché
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const isTransientDbError = (error) => {
+  if (!error) return false;
+  const msg = String(error.message || error.details || '').toLowerCase();
+  return (
+    msg.includes('fetch') ||
+    msg.includes('network') ||
+    msg.includes('timeout') ||
+    msg.includes('abort') ||
+    msg.includes('load failed') ||
+    (typeof error.status === 'number' && error.status >= 500)
+  );
+};
+
+const queryWithRetry = async (operation, retries = 2, baseDelayMs = 900) => {
+  let lastResult;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      lastResult = await operation();
+      if (!lastResult?.error || !isTransientDbError(lastResult.error) || attempt === retries) {
+        return lastResult;
+      }
+    } catch (err) {
+      lastResult = { data: null, error: err };
+      if (attempt === retries) return lastResult;
+    }
+    await wait(baseDelayMs * (attempt + 1));
+  }
+  return lastResult;
+};
+
 export const getMenuItems = async (forceRefresh = false) => {
   if (!forceRefresh && menuCache && (Date.now() - menuCacheTimestamp < CACHE_DURATION)) {
     return menuCache;
@@ -22,8 +54,10 @@ export const getMenuItems = async (forceRefresh = false) => {
 
   menuInflight = (async () => {
     try {
-      const { data, error } = await supabase.from('menu_items').select('*').order('created_at', { ascending: true });
-      if (error) {
+      const { data, error } = await queryWithRetry(() =>
+        supabase.from('menu_items').select('*').order('created_at', { ascending: true })
+      );
+      if (error || !data) {
         console.error("Error fetching menu items:", error);
         return menuCache || [];
       }
@@ -95,8 +129,10 @@ export const getNeighborhoods = async (forceRefresh = false) => {
 
   neighborhoodInflight = (async () => {
     try {
-      const { data, error } = await supabase.from('neighborhoods').select('*').order('created_at', { ascending: true });
-      if (error) {
+      const { data, error } = await queryWithRetry(() =>
+        supabase.from('neighborhoods').select('*').order('created_at', { ascending: true })
+      );
+      if (error || !data) {
         console.error("Error fetching neighborhoods:", error);
         return neighborhoodCache || [];
       }
@@ -147,7 +183,9 @@ export const getSettings = async (forceRefresh = false) => {
 
   settingsInflight = (async () => {
     try {
-      const { data, error } = await supabase.from('settings').select('config').eq('id', 1).single();
+      const { data, error } = await queryWithRetry(() =>
+        supabase.from('settings').select('config').eq('id', 1).single()
+      );
 
       const defaultSettings = {
         branding: {

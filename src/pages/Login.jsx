@@ -66,7 +66,7 @@ function Login() {
   const [showResendEmail, setShowResendEmail] = useState(false);
   const [countdown, setCountdown] = useState(0);
 
-  const { signInWithPassword, signUp, user, isAdmin, isRecoveringPassword, setIsRecoveringPassword } = useAuth();
+  const { signInWithPassword, signUp, signOut, user, isAdmin, isRecoveringPassword, setIsRecoveringPassword } = useAuth();
 
   // Forzar el modo a update_password si venimos de un enlace de recuperación
   useEffect(() => {
@@ -136,10 +136,23 @@ function Login() {
     setLoading(true);
 
     if (mode === 'login') {
-      const { error: authError } = await signInWithPassword(email, password);
+      const { error: authError, isAdmin: adminVerified } = await signInWithPassword(email, password);
       setLoading(false);
 
       if (authError) {
+        const errMsg = String(authError.message || '').toLowerCase();
+        const isNetworkError =
+          errMsg.includes('fetch') ||
+          errMsg.includes('network') ||
+          errMsg.includes('timeout') ||
+          errMsg.includes('load failed') ||
+          (typeof authError.status === 'number' && authError.status >= 500);
+
+        if (isNetworkError) {
+          setError('No pudimos conectar con el servidor. Verifica tu conexión e inténtalo nuevamente.');
+          return;
+        }
+
         // Incrementar intentos fallidos (persistido en localStorage)
         const newAttempts = loginAttempts + 1;
         setLoginAttempts(newAttempts);
@@ -165,7 +178,11 @@ function Login() {
         setLoginAttempts(0);
         localStorage.removeItem('antana_login_lockout');
         localStorage.removeItem('antana_login_attempts');
-        toast.success('Sesión iniciada correctamente');
+        if (!adminVerified) {
+          setError('Iniciaste sesión, pero este correo no cuenta con permisos de administrador.');
+        } else {
+          toast.success('Sesión iniciada correctamente');
+        }
       }
     } else if (mode === 'register') {
       // Validaciones de Registro
@@ -292,6 +309,24 @@ function Login() {
             </div>
 
             {renderTitles()}
+
+            {user && !isAdmin && !isRecoveringPassword && !error && (
+              <div
+                role="alert"
+                style={{ background: 'rgba(255, 99, 132, 0.1)', borderLeft: '3px solid var(--accent-pink)', color: 'var(--accent-pink)', padding: '0.8rem', borderRadius: '4px', marginBottom: '1.5rem', fontSize: '0.85rem', textAlign: 'left' }}
+              >
+                <p style={{ margin: '0 0 0.5rem 0' }}>
+                  Sesión activa como <strong>{user.email}</strong>, pero sin permisos de administrador.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => signOut()}
+                  style={{ background: 'transparent', border: '1px solid var(--accent-pink)', color: 'var(--accent-pink)', padding: '0.35rem 0.75rem', borderRadius: '4px', fontSize: '0.8rem', cursor: 'pointer' }}
+                >
+                  Cambiar de cuenta
+                </button>
+              </div>
+            )}
 
             {error && (
               <motion.div 
