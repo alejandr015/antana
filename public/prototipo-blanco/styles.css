@@ -184,20 +184,20 @@ body {
    Modos de superficie (A, B, C, D) + Niveles de intensidad de fibra
    ========================================================================== */
 html:not([data-theme="dark-current"]) body {
-  --paper-img: linear-gradient(rgba(255, 255, 255, 0), rgba(255, 255, 255, 0)), url('./carta-textura.webp');
-  --paper-card-img: linear-gradient(rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.26)), url('./carta-textura.webp');
+  --paper-img: linear-gradient(rgba(255, 255, 255, 0), rgba(255, 255, 255, 0)), url('/prototipo-blanco/carta-textura.webp');
+  --paper-card-img: linear-gradient(rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.26)), url('/prototipo-blanco/carta-textura.webp');
   --paper-size: 250px auto;
   --paper-blend: normal;
 }
 
 html:not([data-theme="dark-current"]) body[data-grain-level="soft"] {
-  --paper-img: linear-gradient(rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.44)), url('./carta-textura.webp');
-  --paper-card-img: linear-gradient(rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0.56)), url('./carta-textura.webp');
+  --paper-img: linear-gradient(rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.44)), url('/prototipo-blanco/carta-textura.webp');
+  --paper-card-img: linear-gradient(rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0.56)), url('/prototipo-blanco/carta-textura.webp');
 }
 
 html:not([data-theme="dark-current"]) body[data-grain-level="strong"] {
-  --paper-img: url('./carta-textura.webp'), url('./carta-textura.webp');
-  --paper-card-img: url('./carta-textura.webp'), url('./carta-textura.webp');
+  --paper-img: url('/prototipo-blanco/carta-textura.webp'), url('/prototipo-blanco/carta-textura.webp');
+  --paper-card-img: url('/prototipo-blanco/carta-textura.webp'), url('/prototipo-blanco/carta-textura.webp');
   --paper-blend: multiply;
 }
 
