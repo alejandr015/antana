@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient';
+import { DEFAULT_ADMIN_SESSION_TIMEOUT_MINUTES, normalizeSessionTimeoutMinutes } from '../utils/orderUtils';
 
 // Caché en memoria y deduplicación de promesas en vuelo para evitar peticiones repetitivas
 let menuCache = null;
@@ -205,6 +206,7 @@ export const getSettings = async (forceRefresh = false) => {
           message: 'El tiempo que tardará tu pedido te lo informaremos por WhatsApp una vez se haya realizado el pago.'
         },
         whatsappTemplate: '',
+        sessionTimeoutMinutes: DEFAULT_ADMIN_SESSION_TIMEOUT_MINUTES,
         productRecommendations: {
           'Hamburguesas': ['Salsas aparte', 'Sin salsas'],
           'Salchipapas': ['Salsas aparte', 'Sin salsas'],
@@ -251,6 +253,7 @@ export const getSettings = async (forceRefresh = false) => {
       const finalConfig = {
         ...defaultSettings,
         ...data.config,
+        sessionTimeoutMinutes: normalizeSessionTimeoutMinutes(data.config?.sessionTimeoutMinutes),
         customCategories: mergedCategories,
         productRecommendations: {
           ...defaultSettings.productRecommendations,

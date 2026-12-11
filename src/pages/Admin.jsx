@@ -16,6 +16,7 @@ import {
   TrendingUp
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { toast } from 'sonner';
 import LoadingScreen from '../components/LoadingScreen';
 import '../admin.css';
 
@@ -29,7 +30,7 @@ import AdminSecurityTab from '../components/admin/AdminSecurityTab';
 import { useBranding } from '../hooks/useBranding';
 
 function Admin() {
-  const { signOut } = useAuth();
+  const { signOut, recordPresence } = useAuth();
   const [activeTab, setActiveTab] = useState('profile');
   useBranding(); // Asegura que el favicon se actualice incluso estando en la ruta /admin
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -71,10 +72,23 @@ function Admin() {
     loadData();
   }, []);
 
+  useEffect(() => {
+    if (typeof recordPresence === 'function') {
+      recordPresence(true);
+    }
+  }, [activeTab, recordPresence]);
+
   const handleLogout = async () => {
+    if (isLoggingOut) return;
     setIsLoggingOut(true);
-    await new Promise(resolve => setTimeout(resolve, 600));
-    await signOut();
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 420));
+      await signOut();
+      toast.success('Sesión cerrada de forma segura');
+      navigate('/login', { replace: true });
+    } finally {
+      setIsLoggingOut(false);
+    }
   };
 
   const categories = settings?.customCategories || [];
@@ -89,7 +103,69 @@ function Admin() {
 
   return (
     <>
-      {(isLoggingOut || isDataLoading || isExiting) && <LoadingScreen />}
+      {(isDataLoading || isExiting) && <LoadingScreen />}
+
+      {isLoggingOut && (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label="Cerrando sesión"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10000,
+            background: 'radial-gradient(circle at center, rgba(20, 20, 20, 0.96) 0%, rgba(8, 8, 8, 0.99) 100%)',
+            backdropFilter: 'blur(12px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1.5rem'
+          }}
+        >
+          <div
+            className="glass"
+            style={{
+              maxWidth: '360px',
+              width: '100%',
+              padding: '2.25rem 2rem',
+              borderRadius: '18px',
+              border: '1px solid rgba(229, 169, 0, 0.35)',
+              boxShadow: '0 0 40px rgba(229, 169, 0, 0.14)',
+              textAlign: 'center',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '1rem'
+            }}
+          >
+            <div
+              style={{
+                width: '64px',
+                height: '64px',
+                borderRadius: '50%',
+                background: 'rgba(229, 169, 0, 0.12)',
+                border: '1px solid rgba(229, 169, 0, 0.35)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--accent-yellow)',
+                boxShadow: '0 0 24px rgba(229, 169, 0, 0.2)'
+              }}
+            >
+              <ShieldCheck size={32} />
+            </div>
+            <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: '800', color: 'var(--text-primary)' }}>
+              Cerrando sesión segura...
+            </h2>
+            <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              Protegiendo tus credenciales y cerrando el panel de administración.
+            </p>
+            <div className="antana-loading-bar-track" style={{ width: '100%', marginTop: '0.5rem' }}>
+              <div className="antana-loading-bar-fill" />
+            </div>
+          </div>
+        </div>
+      )}
       
       <div className={`admin-app-layout ${isCollapsed ? 'sidebar-collapsed' : ''}`}>
         
@@ -240,6 +316,7 @@ function Admin() {
 
             <button 
               onClick={handleLogout} 
+              disabled={isLoggingOut}
               className="admin-nav-item logout"
               title="Cerrar Sesión de Administrador"
             >
@@ -317,7 +394,12 @@ function Admin() {
               />
             )}
 
-            {activeTab === 'security' && <AdminSecurityTab />}
+            {activeTab === 'security' && (
+              <AdminSecurityTab
+                settings={settings}
+                setSettings={setSettings}
+              />
+            )}
           </div>
         </main>
       </div>

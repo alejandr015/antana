@@ -34,8 +34,16 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|.*\\..*).*)",
+      "source": "/((?!api/|assets/|prototipo-blanco|.*\\..*).*)",
       "destination": "/index.html"
+    },
+    {
+      "source": "/prototipo-blanco",
+      "destination": "/prototipo-blanco/index.html"
+    },
+    {
+      "source": "/prototipo-blanco/",
+      "destination": "/prototipo-blanco/index.html"
     }
   ]
 }

@@ -7,6 +7,13 @@ description: Reglas obligatorias del modelo para el proyecto Antana (pruebas aut
 
 Estas reglas son **obligatorias y predeterminadas (`always_on`)** para cualquier agente o modelo que trabaje en este repositorio.
 
+## 0. Protocolo Obligatorio de Respuesta en Cada Consulta o Petición
+Por cada consulta, cambio o petición que haga el usuario con respecto a cualquier proyecto, **SIEMPRE** debes responder primero con esta estructura:
+1. **Confirmación de entendimiento:** Explicar claramente qué entendiste de lo que pidió el usuario.
+2. **Plan de acción:** Decir qué vas a hacer exactamente.
+3. **Opciones disponibles:** Presentar las posibles opciones y cómo utilizarías cada una.
+4. **Recomendación experta:** Indicar cuál opción recomiendas y por qué (esperando confirmación del usuario antes de modificar código cuando haya decisiones abiertas).
+
 ## 1. Verificación, Pruebas y Build Automático en Cada Cambio
 - **Ejecución interna obligatoria (`npm test`):** Cada vez que modifiques cualquier archivo en `src/`, `tests/`, `vite.config.js` o `vercel.json`, **DEBES ejecutar automáticamente `npm test`** por interno antes de responder al usuario o hacer commit.
 - **Verificación de Build antes de Producción:** Antes de desplegar a Vercel (`npx vercel --prod --yes`), verifica que el build de Vite compile sin errores ni referencias a recursos inexistentes y que `/admin` se mantenga separado mediante `React.lazy`.

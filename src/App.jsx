@@ -1,14 +1,16 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { toast, Toaster } from 'sonner';
 import Navbar from './components/Navbar.jsx';
 import Footer from './components/Footer.jsx';
 import CartSidebar from './components/CartSidebar.jsx';
 import LoadingScreen from './components/LoadingScreen.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
+import AlertModal from './components/AlertModal.jsx';
 import { CartProvider } from './context/CartContext.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import { getMenuItems, getSettings } from './services/db.js';
+import { buildSessionExpiredMessage } from './utils/orderUtils.js';
 
 // Carga perezosa (Lazy Loading) de las páginas principales
 const Home = lazy(() => import('./pages/Home.jsx'));
@@ -35,11 +37,14 @@ const preloadAndDecodeImage = (src) => {
 
 // Ruta Protegida
 const ProtectedRoute = ({ children }) => {
-  const { user, isAdmin, loading } = useAuth();
+  const { user, isAdmin, loading, sessionExpiredMinutes } = useAuth();
   
   if (loading) return <LoadingScreen />;
   
   if (!user) {
+    if (sessionExpiredMinutes) {
+      return <div style={{ minHeight: '100vh', background: 'var(--bg-primary)' }} />;
+    }
     return <Navigate to="/login" replace />;
   }
   
@@ -123,8 +128,34 @@ const NetworkStatus = () => {
 
 function App() {
   const location = useLocation();
-  const { isRecoveringPassword } = useAuth();
+  const navigate = useNavigate();
+  const {
+    user,
+    isAdmin,
+    isRecoveringPassword,
+    sessionExpiredMinutes,
+    clearSessionExpiredNotice,
+    recordPresence
+  } = useAuth();
   const isAdminRoute = location.pathname.startsWith('/admin') || isRecoveringPassword;
+
+  useEffect(() => {
+    if (user && isAdmin) {
+      recordPresence(true);
+    }
+  }, [location.pathname, user, isAdmin, recordPresence]);
+
+  const handleExpiredModalGoToLogin = () => {
+    clearSessionExpiredNotice();
+    navigate('/login', { replace: true });
+  };
+
+  const handleExpiredModalSecondary = () => {
+    clearSessionExpiredNotice();
+    if (location.pathname.startsWith('/admin')) {
+      navigate('/menu', { replace: true });
+    }
+  };
 
   const [showInitialLoader, setShowInitialLoader] = useState(() => {
     const path = window.location.pathname;
@@ -212,6 +243,15 @@ function App() {
         </ErrorBoundary>
       </div>
       {!isAdminRoute && <Footer />}
+      <AlertModal
+        isOpen={Boolean(sessionExpiredMinutes)}
+        title="Sesión cerrada por inactividad"
+        message={sessionExpiredMinutes ? buildSessionExpiredMessage(sessionExpiredMinutes) : ''}
+        confirmText="Ir al Login"
+        cancelText={location.pathname === '/login' ? 'Entendido' : 'Ir a la Tienda'}
+        onConfirm={handleExpiredModalGoToLogin}
+        onClose={handleExpiredModalSecondary}
+      />
     </CartProvider>
   );
 }

@@ -367,3 +367,61 @@ export const validateCheckoutForm = ({
   return { valid: true, error: null };
 };
 
+/**
+ * Configuración de tiempos permitidos para cierre automático de sesión de Administrador (ISO/IEC 27002 A.8.5 / Control de Sesión).
+ * Valor predeterminado: 300 minutos (5 horas).
+ */
+export const DEFAULT_ADMIN_SESSION_TIMEOUT_MINUTES = 300;
+
+export const ADMIN_SESSION_TIMEOUT_OPTIONS = [
+  { minutes: 30, label: '30 minutos', shortLabel: '30 min' },
+  { minutes: 60, label: '1 hora', shortLabel: '1 hora' },
+  { minutes: 120, label: '2 horas', shortLabel: '2 horas' },
+  { minutes: 240, label: '4 horas', shortLabel: '4 horas' },
+  { minutes: 300, label: '5 horas', shortLabel: '5 horas' },
+  { minutes: 360, label: '6 horas', shortLabel: '6 horas' }
+];
+
+/**
+ * Normaliza el tiempo configurado en minutos garantizando que sea una opción válida.
+ */
+export const normalizeSessionTimeoutMinutes = (minutes) => {
+  const parsed = Number(minutes);
+  const exists = ADMIN_SESSION_TIMEOUT_OPTIONS.some((opt) => opt.minutes === parsed);
+  return exists ? parsed : DEFAULT_ADMIN_SESSION_TIMEOUT_MINUTES;
+};
+
+/**
+ * Devuelve la etiqueta legible en español del tiempo configurado (ej. "30 minutos", "1 hora", "5 horas").
+ */
+export const formatSessionTimeoutLabel = (minutes) => {
+  if (Number(minutes) === 0.25) {
+    return '15 segundos (modo prueba)';
+  }
+  const validMinutes = normalizeSessionTimeoutMinutes(minutes);
+  const found = ADMIN_SESSION_TIMEOUT_OPTIONS.find((opt) => opt.minutes === validMinutes);
+  return found ? found.label : '5 horas';
+};
+
+/**
+ * Determina si la sesión del administrador ya superó el tiempo máximo de inactividad permitido.
+ */
+export const isAdminSessionExpired = (lastActivityTimestamp, timeoutMinutes, now = Date.now()) => {
+  const lastActivity = Number(lastActivityTimestamp);
+  if (!lastActivityTimestamp || Number.isNaN(lastActivity) || lastActivity <= 0) {
+    return false;
+  }
+  const validMinutes = Number(timeoutMinutes) === 0.25 ? 0.25 : normalizeSessionTimeoutMinutes(timeoutMinutes);
+  const timeoutMs = validMinutes * 60 * 1000;
+  return now - lastActivity >= timeoutMs;
+};
+
+/**
+ * Construye el mensaje claro para el modal cuando la sesión se cierra por inactividad.
+ */
+export const buildSessionExpiredMessage = (timeoutMinutes) => {
+  const label = formatSessionTimeoutLabel(timeoutMinutes);
+  return `Pasaste más de ${label} sin actividad en el panel. Por seguridad cerramos tu sesión automáticamente. Vuelve a iniciar sesión para continuar.`;
+};
+
+

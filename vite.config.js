@@ -23,6 +23,10 @@ export default defineConfig({
     }),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        navigateFallbackDenylist: [/^\/prototipo-blanco/, /^\/api/],
+        globIgnores: ['**/prototipo-blanco/**']
+      },
       includeAssets: ['favicon.svg', 'antana-logo-oficial.png', 'hero-burger.webp', 'anim_planet.png'],
       manifest: {
         name: 'Antana Hamburguesería',

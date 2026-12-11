@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="editorial">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Antana | Réplica 1:1 Tema Blanco &amp; Negro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@300;400;600;700;800;900&family=Audiowide&display=swap" />
+  <link rel="icon" type="image/png" href="/antana-logo-oficial.png" />
+  <link rel="stylesheet" href="./styles.css?v=4" />
+</head>
+<body data-surface-mode="canvas-only" data-grain-level="original">
+  <!-- =====================================================================
+       PANEL FLOTANTE COLAPSABLE DE LABORATORIO VISUAL (NO AFECTA EL LAYOUT 1:1)
+       ===================================================================== -->
+  <div class="proto-switcher" id="protoSwitcher">
+    <button type="button" class="proto-fab" id="protoToggleFab" title="Mostrar u ocultar barra del prototipo">
+      🎨 <span>Laboratorio Blanco &amp; Negro</span>
+    </button>
+
+    <div class="proto-panel" id="protoPanel">
+      <div class="proto-panel-head">
+        <strong>PROTOTIPO 1:1 ANTANA</strong>
+        <button type="button" class="proto-min-btn" id="protoMinimizeBtn" title="Ocultar barra para ver pantalla 100% limpia">Ocultar ✕</button>
+      </div>
+
+      <div class="proto-row">
+        <span class="proto-lbl">Pantalla:</span>
+        <div class="proto-seg">
+          <button type="button" class="proto-seg-btn active" data-switch-view="store">🍔 Tienda Cliente</button>
+          <button type="button" class="proto-seg-btn" data-switch-view="admin">⚙️ Panel Admin</button>
+        </div>
+      </div>
+
+      <div class="proto-row">
+        <span class="proto-lbl">Acabado:</span>
+        <div class="proto-chips">
+          <button type="button" class="proto-chip active" data-switch-theme="editorial">1. Carta B&amp;N</button>
+          <button type="button" class="proto-chip" data-switch-theme="warm-gold">2. B&amp;N + Dorado</button>
+          <button type="button" class="proto-chip" data-switch-theme="minimal">3. Minimal Sombra</button>
+          <button type="button" class="proto-chip" data-switch-theme="dark-current">↺ Oscuro Actual</button>
+        </div>
+      </div>
+
+      <div class="proto-row">
+        <span class="proto-lbl">Textura:</span>
+        <div class="proto-chips">
+          <button type="button" class="proto-chip active" data-switch-surface="canvas-only" title="Textura moteada en el fondo y tarjetas blancas puras encima">A. Fondo + Card Blanca</button>
+          <button type="button" class="proto-chip" data-switch-surface="full-paper" title="Textura de papel moteado tanto en el fondo como dentro de todas las tarjetas y modales">B. Todo Papel Carta</button>
+          <button type="button" class="proto-chip" data-switch-surface="cards-only" title="Fondo limpio y la textura moteada aplicada dentro de las tarjetas de productos">C. Solo en Tarjetas</button>
+          <button type="button" class="proto-chip" data-switch-surface="frosted-paper" title="Fondo con textura moteada y tarjetas blanco cristal translúcido">D. Cristal sobre Papel</button>
+        </div>
+      </div>
+
+      <div class="proto-row">
+        <span class="proto-lbl">Fibra:</span>
+        <div class="proto-chips">
+          <button type="button" class="proto-chip" data-switch-grain="soft">Suave</button>
+          <button type="button" class="proto-chip active" data-switch-grain="original">Original Captura</button>
+          <button type="button" class="proto-chip" data-switch-grain="strong">Más Marcada</button>
+        </div>
+      </div>
+
+      <div class="proto-row">
+        <span class="proto-lbl">Datos:</span>
+        <span class="proto-status" id="protoCatalogStatus">Conectando catálogo real...</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       VISTA 1: TIENDA CLIENTE 1:1 (NAVBAR + HERO + MENU + CARRITO + CHECKOUT + FOOTER)
+       ===================================================================== -->
+  <div id="view-store" class="view-root" tabindex="-1">
+    <!-- NAVBAR IDÉNTICA A Navbar.jsx -->
+    <nav id="navbar">
+      <div class="container nav-container">
+        <a href="#hero" class="logo" id="storeBrandLink">
+          <img src="/antana-logo-oficial.png" alt="Logo Antana" width="45" height="45" class="nav-logo-img" id="navLogoImg" />
+          <span class="logo-text">ANT<span>ANA</span></span>
+        </a>
+
+        <ul class="nav-links">
+          <li><a href="#hero" class="nav-link">Inicio</a></li>
+          <li><a href="#menu" class="nav-link">Menú</a></li>
+          <li><a href="#admin" class="nav-link" data-open-admin="true">Admin</a></li>
+        </ul>
+
+        <div class="nav-right-actions">
+          <button type="button" class="cart-icon-btn" id="navCartBtn" aria-label="Abrir carrito de compras">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="21" r="1"></circle>
+              <circle cx="19" cy="21" r="1"></circle>
+              <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path>
+            </svg>
+            <span class="nav-cart-badge" id="navCartBadge" hidden>0</span>
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- HERO IDÉNTICO A Home.jsx -->
+    <header id="hero">
+      <div class="hero-image-bg">
+        <img src="/hero-burger.webp" alt="Hamburguesa Gourmet Antana" fetchpriority="high" />
+      </div>
+
+      <div class="container hero-content">
+        <span class="hero-badge">Neiva, Huila</span>
+        <h1 class="hero-title" id="heroTitle">Sabor <span>Angus</span> Inigualable</h1>
+        <p class="hero-description" id="heroDescription">
+          Una mezcla perfecta entre lo industrial y lo retro. Disfruta de la mejor carne Angus certificada en el corazón de Neiva.
+        </p>
+
+        <div class="hero-actions">
+          <a href="#menu" class="cta-button hero-cta-btn">
+            <span>Ver Menú y Pedir</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <polyline points="19 12 12 19 5 12"></polyline>
+            </svg>
+          </a>
+        </div>
+
+        <!-- BARRA RÁPIDA 2x2 IDÉNTICA A Home.jsx -->
+        <div class="hero-quick-bar">
+          <!-- Horario -->
+          <div class="quick-info-card card-horario">
+            <div class="quick-info-icon-box" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polyline points="12 6 12 12 16 14"></polyline>
+              </svg>
+            </div>
+            <div class="quick-info-details">
+              <span class="quick-info-label">Horario de Atención</span>
+              <span class="quick-info-val">Mar a Dom · 5:20 PM - 10:00 PM</span>
+              <span class="quick-info-extra">Atención continua en punto físico y domicilios en Neiva</span>
+            </div>
+          </div>
+
+          <!-- Ubicación -->
+          <a
+            href="https://maps.google.com/maps?q=Antana%20Hamburgueseria,%20Neiva,%20Huila"
+            target="_blank"
+            rel="noreferrer"
+            class="quick-info-card card-ubicacion"
+            title="Abrir en Google Maps"
+          >
+            <div class="quick-info-icon-box" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+              </svg>
+            </div>
+            <div class="quick-info-details">
+              <span class="quick-info-label">Ubicación</span>
+              <span class="quick-info-val">Cra. 5a #21-54, Neiva ↗</span>
+              <span class="quick-info-extra">Haz clic para abrir la ubicación exacta en Google Maps</span>
+            </div>
+          </a>
+
+          <!-- Pedidos Disponibles -->
+          <a href="#menu" class="quick-info-card card-pedidos">
+            <div class="quick-info-icon-box" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="18.5" cy="17.5" r="3.5"></circle>
+                <circle cx="5.5" cy="17.5" r="3.5"></circle>
+                <circle cx="15" cy="5" r="1"></circle>
+                <path d="M12 17.5V14l-3-3 4-3 2 3h2"></path>
+              </svg>
+            </div>
+            <div class="quick-info-details">
+              <span class="quick-info-label">Pedidos Disponibles</span>
+              <span class="quick-info-val">🛵 Domicilio &amp; 🛍️ Para Recoger</span>
+              <span class="quick-info-extra">Haz clic para ir a la carta y armar tu pedido al instante</span>
+            </div>
+          </a>
+
+          <!-- Redes y Contacto Directo (Botones oficiales IG + WhatsApp) -->
+          <div class="quick-info-card quick-info-social-card card-redes">
+            <div class="quick-info-details" style="width: 100%;">
+              <span class="quick-info-label" style="margin-bottom: 0.45rem;">Redes &amp; Contacto Directo</span>
+              <div class="quick-social-btns-row">
+                <a
+                  href="https://www.instagram.com/antanahamburgueseria/"
+                  target="_blank"
+                  rel="noreferrer"
+                  class="brand-social-btn ig-btn"
+                  title="Abrir Instagram de Antana"
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+                    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+                    <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+                  </svg>
+                  <span>Instagram</span>
+                </a>
+                <a
+                  href="https://wa.me/+573204449987"
+                  target="_blank"
+                  rel="noreferrer"
+                  class="brand-social-btn wa-btn"
+                  title="Escribir al WhatsApp de Antana"
+                >
+                  <svg viewBox="0 0 448 512" width="20" height="20" fill="currentColor" aria-hidden="true">
+                    <path d="M380.9 97.1C339 55.1 283.2 32 223.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L0 480l117.7-30.9c32.4 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157.1zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3L72 359.2l-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6zm101.2-138.2c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8-3.7 5.6-14.3 18-17.6 21.8-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7.9-6.9-.5-9.7-1.4-2.8-12.5-30.1-17.1-41.2-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2-3.7 0-9.7 1.4-14.8 6.9-5.1 5.6-19.4 19-19.4 46.3 0 27.3 19.9 53.7 22.6 57.4 2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4 4.6-13 4.6-24.1 3.2-26.4-1.3-2.5-5-3.9-10.5-6.6z"></path>
+                  </svg>
+                  <span>WhatsApp</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- SECCIÓN MENÚ IDÉNTICA A Menu.jsx -->
+    <section id="menu">
+      <div class="container">
+        <div id="menu-title-header" class="section-header">
+          <span class="section-subtitle">Nuestra Carta</span>
+          <h2 class="section-title">El Menú Antana</h2>
+        </div>
+
+        <div class="search-input-wrapper">
+          <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="text"
+            class="search-input"
+            id="storeSearchInput"
+            placeholder="¿Qué se te antoja hoy?"
+            aria-label="Buscar producto en el menú"
+          />
+          <button type="button" class="search-clear-btn" id="storeSearchClearBtn" hidden aria-label="Limpiar búsqueda">✕</button>
+        </div>
+
+        <div class="sidebar-layout">
+          <button type="button" class="sidebar-toggle-btn" id="mobileCatsOpenBtn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+            <span>Categorías</span>
+          </button>
+
+          <div class="sidebar-overlay" id="mobileCatsOverlay"></div>
+
+          <div class="sidebar" id="storeCategorySidebar">
+            <div class="sidebar-header-mobile">
+              <h3>Categorías</h3>
+              <button type="button" class="plain-icon-btn" id="mobileCatsCloseBtn" aria-label="Cerrar categorías">✕</button>
+            </div>
+            <div id="storeCategoryButtons" class="sidebar-cats-inner">
+              <!-- Renderizado por app.js -->
+            </div>
+          </div>
+
+          <div id="storeMenuSections">
+            <!-- Secciones por categoría y .burger-grid renderizadas por app.js -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BOTÓN FLOTANTE INFERIOR DE PEDIDO ("Mi pedido (N)") IDÉNTICO A Menu.jsx -->
+    <button type="button" class="floating-cart-pill" id="floatingCartPill" hidden>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true">
+        <circle cx="8" cy="21" r="1"></circle>
+        <circle cx="19" cy="21" r="1"></circle>
+        <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path>
+      </svg>
+      <span id="floatingCartText">Mi pedido (0)</span>
+    </button>
+
+    <!-- PLANETA VOLADOR AL AGREGAR PRODUCTO -->
+    <div class="flying-planet" id="flyingPlanet" hidden aria-hidden="true">
+      <div class="flying-planet-glow"></div>
+      <img src="/anim_planet.png" alt="" />
+    </div>
+
+    <!-- FOOTER DE 3 COLUMNAS IDÉNTICO A Footer.jsx -->
+    <footer class="antana-footer">
+      <div class="container footer-wrap">
+        <div class="footer-three-cols">
+          <!-- Columna 1: Branding y Redes -->
+          <div class="footer-card">
+            <h2 class="logo footer-logo">
+              <img src="/antana-logo-oficial.png" alt="Logo Antana" class="nav-logo-img" id="footerLogoImg" loading="lazy" decoding="async" />
+              <span class="logo-text">ANT<span>ANA</span></span>
+            </h2>
+            <p class="footer-desc" id="footerDescription">
+              Una mezcla perfecta entre lo industrial y lo retro. Disfruta de la mejor carne Angus certificada en el corazón de Neiva.
+            </p>
+            <div class="social-links">
+              <a href="https://www.instagram.com/antanahamburgueseria/" target="_blank" rel="noreferrer" class="social-icon ig" title="Instagram">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+                  <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+                </svg>
+              </a>
+              <a href="https://wa.me/+573204449987" target="_blank" rel="noreferrer" class="social-icon wa" title="WhatsApp">
+                <svg viewBox="0 0 448 512" width="20" height="20" fill="currentColor" aria-hidden="true">
+                  <path d="M380.9 97.1C339 55.1 283.2 32 223.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L0 480l117.7-30.9c32.4 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157.1zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3L72 359.2l-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6zm101.2-138.2c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8-3.7 5.6-14.3 18-17.6 21.8-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7.9-6.9-.5-9.7-1.4-2.8-12.5-30.1-17.1-41.2-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2-3.7 0-9.7 1.4-14.8 6.9-5.1 5.6-19.4 19-19.4 46.3 0 27.3 19.9 53.7 22.6 57.4 2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4 4.6-13 4.6-24.1 3.2-26.4-1.3-2.5-5-3.9-10.5-6.6z"></path>
+                </svg>
+              </a>
+            </div>
+          </div>
+
+          <!-- Columna 2: Mapa Google Maps -->
+          <div class="footer-card">
+            <h4 class="footer-col-title">📍 Ubicación</h4>
+            <a
+              href="https://www.google.com/maps/search/?api=1&query=Antana+Hamburgueseria,+Cra.+5a+%2321-54,+Neiva,+Huila"
+              target="_blank"
+              rel="noreferrer"
+              class="footer-map-box"
+              title="Abrir en Google Maps"
+            >
+              <div class="map-hover-pill">🧭 Abrir Mapa</div>
+              <iframe
+                src="https://maps.google.com/maps?q=Antana%20Hamburgueseria,%20Neiva,%20Huila&t=&z=16&ie=UTF8&iwloc=&output=embed"
+                width="100%"
+                height="100%"
+                style="border: 0; pointer-events: none;"
+                loading="lazy"
+                referrerpolicy="no-referrer-when-downgrade"
+                title="Ubicación de Antana"
+              ></iframe>
+            </a>
+            <p class="footer-address-text">Cra. 5a #21-54, Neiva, Huila</p>
+          </div>
+
+          <!-- Columna 3: Horarios y Contacto -->
+          <div class="footer-card">
+            <h4 class="footer-col-title">🕒 Contacto &amp; Horarios</h4>
+            <div class="footer-schedule-stack">
+              <div>
+                <span class="footer-mini-label">Días de atención</span>
+                <p class="footer-schedule-days">Martes a Domingo</p>
+                <p class="footer-schedule-hours">5:20 PM - 10:00 PM</p>
+              </div>
+              <div class="footer-divider"></div>
+              <div>
+                <span class="footer-mini-label">📞 Línea de atención</span>
+                <a href="tel:+573204449987" class="footer-phone-link">320 444 9987</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="footer-copy">
+          <p>&copy; 2026 Antana Hamburguesería. Todos los derechos reservados.</p>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- =====================================================================
+       VISTA 2: PANEL DE ADMIN 1:1 (SIDEBAR RETRAÍBLE + LAS 7 PESTAÑAS REALES)
+       ===================================================================== -->
+  <div id="view-admin" class="view-root" hidden tabindex="-1">
+    <div class="admin-app-layout" id="adminAppLayout">
+      <div class="admin-mobile-overlay" id="adminMobileOverlay" hidden></div>
+
+      <!-- SIDEBAR RETRAÍBLE IDÉNTICA A Admin.jsx -->
+      <aside class="admin-collapsible-sidebar" id="adminSidebar">
+        <div class="admin-sidebar-top">
+          <button type="button" class="admin-sidebar-brand" id="adminCollapseBtn" title="Retraer o expandir barra lateral">
+            <div class="admin-brand-expanded">
+              <div class="admin-brand-titles">
+                <span class="admin-brand-kicker">Panel de</span>
+                <span class="admin-brand-main">ADMIN</span>
+              </div>
+              <span class="admin-gear-chevron">⚙️ ‹</span>
+            </div>
+            <div class="admin-brand-collapsed">⚙️</div>
+          </button>
+        </div>
+
+        <div class="admin-sidebar-nav">
+          <button type="button" class="admin-nav-item active" data-admin-tab="profile">
+            <span class="admin-nav-ico">👤</span>
+            <span class="admin-nav-label">Perfil y Marca</span>
+          </button>
+
+          <div class="admin-nav-group">
+            <button type="button" class="admin-nav-item group-trigger" id="adminCatalogGroupBtn">
+              <span style="display:flex;align-items:center;gap:0.85rem;">
+                <span class="admin-nav-ico">🍴</span>
+                <span class="admin-nav-label">Menú Digital</span>
+              </span>
+              <span class="admin-nav-label" id="adminCatalogChevron">▾</span>
+            </button>
+            <div class="admin-subnav-container" id="adminCatalogSubnav">
+              <button type="button" class="admin-subnav-item" data-admin-tab="menu_main">Productos Principales</button>
+              <button type="button" class="admin-subnav-item" data-admin-tab="menu_extras">Adicionales</button>
+              <button type="button" class="admin-subnav-item" data-admin-tab="menu_recommendations">Recomendaciones</button>
+            </div>
+          </div>
+
+          <button type="button" class="admin-nav-item" data-admin-tab="analytics">
+            <span class="admin-nav-ico">📈</span>
+            <span class="admin-nav-label">Estadísticas de Ventas</span>
+          </button>
+
+          <button type="button" class="admin-nav-item" data-admin-tab="settings_alerts">
+            <span class="admin-nav-ico">💬</span>
+            <span class="admin-nav-label">Alertas &amp; Mensajes</span>
+          </button>
+
+          <button type="button" class="admin-nav-item" data-admin-tab="settings_limits">
+            <span class="admin-nav-ico">🛡️</span>
+            <span class="admin-nav-label">Límites de Pedido</span>
+          </button>
+
+          <button type="button" class="admin-nav-item" data-admin-tab="security">
+            <span class="admin-nav-ico">🔒</span>
+            <span class="admin-nav-label">Seguridad y Accesos</span>
+          </button>
+        </div>
+
+        <div class="admin-sidebar-bottom">
+          <button type="button" class="admin-nav-item secondary" data-back-to-store="true">
+            <span class="admin-nav-ico">🏠</span>
+            <span class="admin-nav-label">Menú Principal</span>
+          </button>
+          <button type="button" class="admin-nav-item logout" id="adminLogoutDemoBtn">
+            <span class="admin-nav-ico">⎋</span>
+            <span class="admin-nav-label">Cerrar Sesión</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- CANVAS PRINCIPAL ADMIN -->
+      <main class="admin-main-canvas">
+        <div class="admin-topbar-mobile">
+          <button type="button" class="plain-icon-btn" id="adminMobileOpenBtn" aria-label="Abrir menú admin">⚙️ ›</button>
+          <strong class="admin-mobile-title">PANEL DE ADMIN</strong>
+          <span></span>
+        </div>
+
+        <div class="admin-canvas-content" id="adminCanvasContent">
+          <!-- Renderizado dinámico de las 7 pestañas reales por app.js -->
+        </div>
+      </main>
+    </div>
+
+    <!-- PANTALLA DE CIERRE DE SESIÓN OPTIMIZADA EN TEMA BLANCO -->
+    <div class="logout-overlay" id="protoLogoutOverlay" hidden>
+      <div class="logout-box">
+        <div class="logout-shield">🔒</div>
+        <h2>Cerrando sesión segura...</h2>
+        <p>Protegiendo tus credenciales y cerrando el panel de administración.</p>
+        <div class="logout-progress"><div class="logout-progress-bar"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL 1: PRODUCT CUSTOMIZER MODAL (PASO 1 INFO + PASO 2 PERSONALIZAR)
+       ===================================================================== -->
+  <dialog class="antana-dialog product-dialog" id="productModal" closedby="any" aria-label="Detalle y personalización de producto">
+    <div id="productModalContent">
+      <!-- Renderizado dinámico Paso 1 (info) o Paso 2 (customize) por app.js -->
+    </div>
+  </dialog>
+
+  <!-- =====================================================================
+       MODAL 2: CART SIDEBAR / MOBILE BOTTOM SHEET IDÉNTICO A CartSidebar.jsx
+       ===================================================================== -->
+  <dialog class="antana-dialog cart-sheet-dialog" id="cartSidebarModal" closedby="any" aria-label="Mi pedido">
+    <div class="cart-sidebar-box">
+      <div class="cart-mobile-grabber"></div>
+      <div class="cart-head-row">
+        <h2>Mi <span>pedido</span></h2>
+        <button type="button" class="plain-icon-btn" id="closeCartSidebarBtn" aria-label="Cerrar carrito">✕</button>
+      </div>
+
+      <div class="cart-items-scroll" id="cartItemsContainer"></div>
+
+      <div class="cart-footer-box" id="cartFooterBox">
+        <div class="cart-subtotal-row">
+          <span>Subtotal</span>
+          <strong id="cartSubtotalValue">$0</strong>
+        </div>
+        <button type="button" class="cta-button full-btn" id="openCheckoutModalBtn">
+          Continuar pedido
+        </button>
+        <button type="button" class="cart-clear-link" id="clearCartBtn">
+          Vaciar carrito
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- =====================================================================
+       MODAL 3: CHECKOUT MODAL IDÉNTICO A CheckoutModal.jsx
+       ===================================================================== -->
+  <dialog class="antana-dialog checkout-dialog" id="checkoutModal" closedby="any" aria-label="Finalizar Pedido">
+    <div class="checkout-box">
+      <div class="checkout-head">
+        <h3>Finalizar <span>Pedido</span></h3>
+        <button type="button" class="plain-icon-btn" id="closeCheckoutBtn" aria-label="Cerrar checkout">✕</button>
+      </div>
+
+      <!-- Selector A Domicilio / Recoger en Local -->
+      <div class="order-type-segmented">
+        <button type="button" class="order-type-btn active" data-otype="delivery">🛵 A Domicilio</button>
+        <button type="button" class="order-type-btn" data-otype="pickup">🛍️ Recoger en Local</button>
+      </div>
+
+      <div class="checkout-form-stack">
+        <div class="two-col-inputs">
+          <div>
+            <label class="field-lbl" for="chkName">Nombre <span class="req">*</span></label>
+            <input type="text" id="chkName" class="search-input compact" placeholder="Quién recibe" maxlength="80" />
+          </div>
+          <div>
+            <label class="field-lbl" for="chkPhone">Celular <span class="req">*</span></label>
+            <input type="tel" id="chkPhone" class="search-input compact" placeholder="Ej: 3204449987" maxlength="10" inputmode="numeric" />
+          </div>
+        </div>
+
+        <div id="chkDeliveryFields" class="delivery-subcard">
+          <div>
+            <label class="field-lbl" for="chkNeighborhood">Barrio o Conjunto <span class="req">*</span></label>
+            <input type="text" id="chkNeighborhood" class="search-input compact" placeholder="Ej: Las Granjas, Conjunto Ipanema, El Vergel..." maxlength="80" />
+          </div>
+          <div>
+            <label class="field-lbl" for="chkAddress">Dirección exacta o Torre y Apto <span class="req">*</span></label>
+            <input type="text" id="chkAddress" class="search-input compact" placeholder="Ej: Cra 16 # 34a - 10, Torre 3 Apto 402" maxlength="120" />
+          </div>
+        </div>
+
+        <div id="chkPickupCard" class="pickup-subcard" hidden>
+          <strong>📍 Retiro en el Punto de Venta</strong>
+          <p>Cra. 5a #21-54, Neiva (Antana Hamburguesería)</p>
+          <small>Te avisaremos por WhatsApp en cuanto tu pedido esté empacado y listo para retirar.</small>
+        </div>
+
+        <div>
+          <span class="field-lbl">Método de pago</span>
+          <div class="payment-methods-row">
+            <button type="button" class="pay-method-btn active" data-pay="Efectivo">Efectivo</button>
+            <button type="button" class="pay-method-btn" data-pay="Transferencia">Transferencia</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="checkout-totals">
+        <div class="tot-row">
+          <span>Subtotal productos:</span>
+          <span id="chkSubtotal">$0</span>
+        </div>
+        <div class="tot-row">
+          <span id="chkDeliveryLabel">Domicilio:</span>
+          <span class="tot-highlight" id="chkDeliveryVal">Por confirmar en WhatsApp</span>
+        </div>
+        <div class="tot-row grand">
+          <span id="chkTotalLabel">Total productos:</span>
+          <span id="chkTotalVal">$0</span>
+        </div>
+
+        <p class="delivery-advisor-note" id="chkAdvisorNote">
+          🛵 Un asesor revisará tu dirección en WhatsApp y te confirmará el valor del domicilio según tu ubicación.
+        </p>
+
+        <label class="remember-check">
+          <input type="checkbox" id="chkSaveInfo" checked />
+          <span>Recordar mis datos para el próximo pedido</span>
+        </label>
+
+        <p class="privacy-note">
+          🔒 Tus datos personales se usan únicamente para gestionar y entregar tu pedido (Ley 1581 de 2012 / ISO 27701).
+        </p>
+
+        <button type="button" class="cta-button full-btn" id="sendWhatsAppDemoBtn">
+          Enviar Pedido por WhatsApp
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- =====================================================================
+       MODAL 4: ALERT MODAL IDÉNTICO A AlertModal.jsx
+       ===================================================================== -->
+  <dialog class="antana-dialog alert-dialog" id="alertModal" closedby="any" aria-labelledby="alertModalTitle">
+    <div class="alert-modal-box">
+      <div class="alert-icon-circle">!</div>
+      <h3 id="alertModalTitle">Información</h3>
+      <p id="alertModalMessage"></p>
+      <div class="alert-actions" id="alertModalActions">
+        <button type="button" class="cta-button secondary-btn" id="alertCancelBtn">Entendido</button>
+        <button type="button" class="cta-button" id="alertConfirmBtn" hidden>Aceptar</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- TOAST -->
+  <div class="proto-toast" id="protoToast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="./app.js?v=4"></script>
+</body>
+</html>

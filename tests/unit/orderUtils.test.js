@@ -16,7 +16,13 @@ import {
   DELIVERY_QUICK_CHIPS,
   toggleDeliveryQuickChip,
   formatStructuredDeliveryAddress,
-  validateCheckoutForm
+  validateCheckoutForm,
+  DEFAULT_ADMIN_SESSION_TIMEOUT_MINUTES,
+  ADMIN_SESSION_TIMEOUT_OPTIONS,
+  normalizeSessionTimeoutMinutes,
+  formatSessionTimeoutLabel,
+  isAdminSessionExpired,
+  buildSessionExpiredMessage
 } from '../../src/utils/orderUtils.js';
 import { normalizeText, formatHighlightedHtml, stripHighlightMarkup } from '../../src/utils/stringUtils.js';
 
@@ -320,5 +326,62 @@ describe('3. Verificación de Flujos E2E Cliente, Admin y No Funcionales (CL-01.
     assert.equal(styleCode.includes('@media (max-width: 580px)'), true);
     assert.equal(adminCssCode.includes('grid-template-columns: repeat(2, 1fr)'), true);
     assert.equal(cartContextCode.includes('calculateExtrasTotal'), true);
+  });
+
+  it('AD-19: Expiración configurable de sesión Admin (30m, 1h, 2h, 4h, 5h, 6h), simulador DEV, reinicio por presencia y modal de reconexión', () => {
+    assert.equal(DEFAULT_ADMIN_SESSION_TIMEOUT_MINUTES, 300);
+    assert.deepEqual(
+      ADMIN_SESSION_TIMEOUT_OPTIONS.map((o) => o.minutes),
+      [30, 60, 120, 240, 300, 360]
+    );
+    assert.equal(normalizeSessionTimeoutMinutes(30), 30);
+    assert.equal(normalizeSessionTimeoutMinutes(60), 60);
+    assert.equal(normalizeSessionTimeoutMinutes('120'), 120);
+    assert.equal(normalizeSessionTimeoutMinutes('240'), 240);
+    assert.equal(normalizeSessionTimeoutMinutes(300), 300);
+    assert.equal(normalizeSessionTimeoutMinutes(360), 360);
+    // El modo de prueba 0.25 (15s) nunca debe guardarse como setting permanente de producción
+    assert.equal(normalizeSessionTimeoutMinutes(0.25), 300);
+    assert.equal(normalizeSessionTimeoutMinutes(999), 300);
+    assert.equal(normalizeSessionTimeoutMinutes(null), 300);
+
+    assert.equal(formatSessionTimeoutLabel(0.25), '15 segundos (modo prueba)');
+    assert.equal(formatSessionTimeoutLabel(30), '30 minutos');
+    assert.equal(formatSessionTimeoutLabel(60), '1 hora');
+    assert.equal(formatSessionTimeoutLabel(120), '2 horas');
+    assert.equal(formatSessionTimeoutLabel(240), '4 horas');
+    assert.equal(formatSessionTimeoutLabel(300), '5 horas');
+    assert.equal(formatSessionTimeoutLabel(360), '6 horas');
+
+    const baseNow = 1_700_000_000_000;
+    // 50 min de inactividad con límite de 1 hora -> aún activa (permite reinicio por presencia)
+    assert.equal(isAdminSessionExpired(baseNow - 50 * 60 * 1000, 60, baseNow), false);
+    // 60 min exactos o más con límite de 1 hora -> expirada
+    assert.equal(isAdminSessionExpired(baseNow - 60 * 60 * 1000, 60, baseNow), true);
+    assert.equal(isAdminSessionExpired(baseNow - 301 * 60 * 1000, 300, baseNow), true);
+    // Modo simulador de 15 segundos (0.25 min = 15000 ms)
+    assert.equal(isAdminSessionExpired(baseNow - 14_900, 0.25, baseNow), false);
+    assert.equal(isAdminSessionExpired(baseNow - 15_000, 0.25, baseNow), true);
+    assert.equal(isAdminSessionExpired(null, 60, baseNow), false);
+
+    const msg1h = buildSessionExpiredMessage(60);
+    assert.equal(msg1h.includes('1 hora'), true);
+    const msg5h = buildSessionExpiredMessage(300);
+    assert.equal(msg5h.includes('5 horas'), true);
+    const msgDev = buildSessionExpiredMessage(0.25);
+    assert.equal(msgDev.includes('15 segundos (modo prueba)'), true);
+
+    const authCode = fs.readFileSync(path.join(rootDir, 'src/context/AuthContext.jsx'), 'utf8');
+    const securityTabCode = fs.readFileSync(path.join(rootDir, 'src/components/admin/AdminSecurityTab.jsx'), 'utf8');
+    const appCode = fs.readFileSync(path.join(rootDir, 'src/App.jsx'), 'utf8');
+    const adminCode = fs.readFileSync(path.join(rootDir, 'src/pages/Admin.jsx'), 'utf8');
+
+    assert.equal(authCode.includes('recordPresence'), true);
+    assert.equal(authCode.includes('isAdminSessionExpired'), true);
+    assert.equal(authCode.includes('simulateSessionExpiration'), true);
+    assert.equal(securityTabCode.includes('ADMIN_SESSION_TIMEOUT_OPTIONS'), true);
+    assert.equal(securityTabCode.includes('import.meta.env.DEV'), true);
+    assert.equal(appCode.includes('Ir al Login'), true);
+    assert.equal(adminCode.includes('Cerrando sesión segura...'), true);
   });
 });
