@@ -22,7 +22,11 @@ import {
   normalizeSessionTimeoutMinutes,
   formatSessionTimeoutLabel,
   isAdminSessionExpired,
-  buildSessionExpiredMessage
+  buildSessionExpiredMessage,
+  isSafeAssetUrl,
+  canRevokeAdminAccess,
+  isStaffRegistrationMode,
+  buildStaffInviteUrl
 } from '../../src/utils/orderUtils.js';
 import { normalizeText, formatHighlightedHtml, stripHighlightMarkup } from '../../src/utils/stringUtils.js';
 
@@ -383,5 +387,60 @@ describe('3. Verificación de Flujos E2E Cliente, Admin y No Funcionales (CL-01.
     assert.equal(securityTabCode.includes('import.meta.env.DEV'), true);
     assert.equal(appCode.includes('Ir al Login'), true);
     assert.equal(adminCode.includes('Cerrando sesión segura...'), true);
+  });
+
+  it('SE-08..SE-11: Blindaje A + B1 (CSP, URLs seguras, anti-autobloqueo Admin, enlace privado Staff y migración SQL validadora de precios)', () => {
+    // 1. Validación estricta de URLs de recursos visuales (anti javascript: / protocol-relative)
+    assert.equal(isSafeAssetUrl('/antana-logo-oficial.png'), '/antana-logo-oficial.png');
+    assert.equal(isSafeAssetUrl('https://abc.supabase.co/storage/v1/object/public/menu-images/logo.webp'), 'https://abc.supabase.co/storage/v1/object/public/menu-images/logo.webp');
+    assert.equal(isSafeAssetUrl('javascript:alert(1)'), '/antana-logo-oficial.png');
+    assert.equal(isSafeAssetUrl('data:text/html,<script>alert(1)</script>'), '/antana-logo-oficial.png');
+    assert.equal(isSafeAssetUrl('//evil.example.com/logo.png'), '/antana-logo-oficial.png');
+    assert.equal(isSafeAssetUrl('http://insecure.example.com/logo.png'), '/antana-logo-oficial.png');
+
+    // 2. Anti-autobloqueo de administradores (no borrar último admin ni propia sesión activa)
+    assert.equal(
+      canRevokeAdminAccess({ targetEmail: 'jefe@antana.com', currentAdminEmail: 'otro@antana.com', totalAdmins: 1 }).allowed,
+      false
+    );
+    assert.equal(
+      canRevokeAdminAccess({ targetEmail: 'Jefe@Antana.com ', currentAdminEmail: 'jefe@antana.com', totalAdmins: 3 }).allowed,
+      false
+    );
+    assert.equal(
+      canRevokeAdminAccess({ targetEmail: 'empleado@antana.com', currentAdminEmail: 'jefe@antana.com', totalAdmins: 2 }).allowed,
+      true
+    );
+
+    // 3. Enlace privado de registro para nuevo staff autorizado por la jefe
+    assert.equal(isStaffRegistrationMode(''), false);
+    assert.equal(isStaffRegistrationMode('?modo=login'), false);
+    assert.equal(isStaffRegistrationMode('?modo=registro'), true);
+    assert.equal(isStaffRegistrationMode('?staff=1'), true);
+    assert.equal(buildStaffInviteUrl('https://antana.vercel.app/'), 'https://antana.vercel.app/login?modo=registro');
+
+    // 4. Cabecera Content-Security-Policy activa en vercel.json sin unsafe-inline en scripts
+    const vercelCfg = JSON.parse(fs.readFileSync(path.join(rootDir, 'vercel.json'), 'utf8'));
+    const headersList = vercelCfg.headers[0].headers;
+    const cspHeader = headersList.find((h) => h.key === 'Content-Security-Policy');
+    assert.ok(cspHeader, 'Falta cabecera Content-Security-Policy en vercel.json');
+    assert.equal(cspHeader.value.includes("script-src 'self'"), true);
+    assert.equal(cspHeader.value.includes("object-src 'none'"), true);
+
+    // 5. db.js no dispara updates anónimos en getSettings y fuerza status='pendiente' en saveOrder
+    const dbCode = fs.readFileSync(path.join(rootDir, 'src/services/db.js'), 'utf8');
+    const getSettingsBlock = dbCode.slice(dbCode.indexOf('export const getSettings'), dbCode.indexOf('export const saveSettings'));
+    assert.equal(getSettingsBlock.includes(".from('settings').update"), false);
+    assert.equal(dbCode.includes("status: 'pendiente'"), true);
+
+    // 6. Migración SQL A+B1 presente con políticas cerradas y recálculo oficial de precios QC-03
+    const sqlHardening = fs.readFileSync(
+      path.join(rootDir, 'supabase/migrations/20261215_security_hardening_a_b1.sql'),
+      'utf8'
+    );
+    assert.equal(sqlHardening.includes('CREATE POLICY "Lectura segura de admin_users"'), true);
+    assert.equal(sqlHardening.includes('prevent_admin_lockout'), true);
+    assert.equal(sqlHardening.includes('validate_and_price_order'), true);
+    assert.equal(sqlHardening.includes("default_sin_hielo"), true);
   });
 });

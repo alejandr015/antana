@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getSettings } from '../services/db';
 import { normalizeBrandingMarkup, stripHighlightMarkup } from '../utils/stringUtils';
+import { isSafeAssetUrl } from '../utils/orderUtils';
 
 const DEFAULT_BRANDING = {
   logoUrl: '/antana-logo-oficial.png',
@@ -13,6 +14,7 @@ const sanitizeBranding = (rawBranding) => {
   return {
     ...DEFAULT_BRANDING,
     ...rawBranding,
+    logoUrl: isSafeAssetUrl(rawBranding.logoUrl, DEFAULT_BRANDING.logoUrl),
     title: normalizeBrandingMarkup(rawBranding.title || DEFAULT_BRANDING.title),
     description: normalizeBrandingMarkup(rawBranding.description || DEFAULT_BRANDING.description)
   };

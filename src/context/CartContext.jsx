@@ -12,25 +12,45 @@ export const CartProvider = ({ children }) => {
   const [isCartOpen, setIsCartOpen] = useSessionState('antana_isCartOpen', false);
   const [selectedNeighborhood, setSelectedNeighborhood] = useSessionState('antana_selectedNeighborhood', null);
 
-  // Cargar y sincronizar precios desde la base de datos real
+  // Cargar y sincronizar precios desde la base de datos real (platos base y adicionales)
   useEffect(() => {
     const syncCart = async () => {
       const saved = localStorage.getItem('antana_cart');
-      if (saved) {
+      if (!saved) return;
+      try {
         let parsedCart = JSON.parse(saved);
-        if (parsedCart.length > 0) {
+        if (Array.isArray(parsedCart) && parsedCart.length > 0) {
           const dbItems = await getMenuItems();
           parsedCart = parsedCart.map(cartItem => {
             const dbItem = dbItems.find(i => i.id === cartItem.id);
-            // Actualizar precio base con los datos reales. Si está agotado, lo quitamos.
+            // Actualizar precio base y adicionales con los datos oficiales de menu_items. Si está agotado, lo quitamos.
             if (dbItem && !dbItem.isOutofStock) {
-              const extrasTotal = calculateExtrasTotal(cartItem.extras || []);
-              return { ...cartItem, price: dbItem.price + extrasTotal, name: dbItem.name };
+              const syncedExtras = (Array.isArray(cartItem.extras) ? cartItem.extras : [])
+                .map(ext => {
+                  if (ext?.id === 'default_sin_hielo') {
+                    return { ...ext, name: 'Sin hielo', category: 'Extras - Opciones Bebidas', price: 0 };
+                  }
+                  const dbExt = dbItems.find(i => i.id === ext?.id);
+                  return dbExt && !dbExt.isOutofStock
+                    ? { ...ext, name: dbExt.name, category: dbExt.category, price: dbExt.price }
+                    : null;
+                })
+                .filter(Boolean);
+              const extrasTotal = calculateExtrasTotal(syncedExtras);
+              return {
+                ...cartItem,
+                name: dbItem.name,
+                category: dbItem.category,
+                extras: syncedExtras,
+                price: dbItem.price + extrasTotal
+              };
             }
             return null; // El producto ya no existe o está agotado
           }).filter(item => item !== null);
           setCartItems(parsedCart);
         }
+      } catch {
+        localStorage.removeItem('antana_cart');
       }
     };
     syncCart();

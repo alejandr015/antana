@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../services/supabaseClient';
+import { isStaffRegistrationMode } from '../utils/orderUtils';
 import { motion } from 'framer-motion';
 import { Lock, Mail, ArrowRight, Loader, Eye, EyeOff, UserPlus, KeyRound, AlertCircle, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -46,7 +47,11 @@ const PasswordStrengthMeter = ({ password }) => {
 };
 
 function Login() {
-  const [mode, setMode] = useState('login'); // 'login', 'register', 'forgot'
+  const location = useLocation();
+  const staffInviteEnabled = isStaffRegistrationMode(location.search);
+  const [mode, setMode] = useState(() =>
+    isStaffRegistrationMode(typeof window !== 'undefined' ? window.location.search : '') ? 'register' : 'login'
+  ); // 'login', 'register', 'forgot'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -68,12 +73,14 @@ function Login() {
 
   const { signInWithPassword, signUp, signOut, user, isAdmin, isRecoveringPassword, setIsRecoveringPassword } = useAuth();
 
-  // Forzar el modo a update_password si venimos de un enlace de recuperación
+  // Forzar el modo a update_password si venimos de un enlace de recuperación o abrir registro si viene con enlace de staff
   useEffect(() => {
     if (isRecoveringPassword) {
       setMode('update_password');
+    } else if (staffInviteEnabled) {
+      setMode('register');
     }
-  }, [isRecoveringPassword]);
+  }, [isRecoveringPassword, staffInviteEnabled]);
 
   // Hacer scroll automático hacia arriba cuando carga la pantalla
   useEffect(() => {
@@ -185,6 +192,11 @@ function Login() {
         }
       }
     } else if (mode === 'register') {
+      if (!staffInviteEnabled) {
+        setError('El registro de nuevo personal requiere el enlace de invitación enviado por administración.');
+        setLoading(false);
+        return;
+      }
       // Validaciones de Registro
       if (password !== confirmPassword) {
         setError('Las contraseñas no coinciden. Verifícalas por favor.');
@@ -456,9 +468,11 @@ function Login() {
                     <button onClick={() => { setMode('forgot'); setError(''); setShowResendEmail(false); }} disabled={isFormDisabled} style={{ background: 'none', border: 'none', color: 'var(--accent-yellow)', cursor: isFormDisabled ? 'not-allowed' : 'pointer', textDecoration: 'underline', transition: 'color 0.2s' }} onMouseOver={(e) => e.currentTarget.style.color = 'white'} onMouseOut={(e) => e.currentTarget.style.color = 'var(--accent-yellow)'}>
                       ¿Olvidaste tu contraseña?
                     </button>
-                    <button onClick={() => { setMode('register'); setError(''); setShowResendEmail(false); }} disabled={isFormDisabled} style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: isFormDisabled ? 'not-allowed' : 'pointer' }}>
-                      ¿Eres nuevo staff? <span style={{ color: 'var(--accent-yellow)', fontWeight: 'bold' }}>Crea tu cuenta</span>
-                    </button>
+                    {staffInviteEnabled && (
+                      <button onClick={() => { setMode('register'); setError(''); setShowResendEmail(false); }} disabled={isFormDisabled} style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: isFormDisabled ? 'not-allowed' : 'pointer' }}>
+                        ¿Eres nuevo staff? <span style={{ color: 'var(--accent-yellow)', fontWeight: 'bold' }}>Crea tu cuenta</span>
+                      </button>
+                    )}
                   </>
                 )}
                 {(mode === 'register' || mode === 'forgot') && (

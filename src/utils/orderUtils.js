@@ -424,4 +424,67 @@ export const buildSessionExpiredMessage = (timeoutMinutes) => {
   return `Pasaste más de ${label} sin actividad en el panel. Por seguridad cerramos tu sesión automáticamente. Vuelve a iniciar sesión para continuar.`;
 };
 
+/**
+ * Valida que una URL de recurso visual (logo, favicon o imagen) sea segura (ruta relativa local "/" o HTTPS),
+ * bloqueando esquemas peligrosos como javascript:, data:text/html o rutas protocol-relative "//".
+ */
+export const isSafeAssetUrl = (url = '', fallback = '/antana-logo-oficial.png') => {
+  const trimmed = String(url || '').trim();
+  if (!trimmed) return fallback;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') {
+      return parsed.href;
+    }
+  } catch {
+    // URL malformada -> usar fallback seguro
+  }
+  return fallback;
+};
+
+/**
+ * Verifica si es seguro revocar el acceso de un administrador evitando auto-bloqueo
+ * (borrarse a sí mismo o dejar a Antana con 0 administradores).
+ */
+export const canRevokeAdminAccess = ({ targetEmail = '', currentAdminEmail = '', totalAdmins = 0 } = {}) => {
+  const normalizedTarget = String(targetEmail || '').toLowerCase().trim();
+  const normalizedCurrent = String(currentAdminEmail || '').toLowerCase().trim();
+
+  if (Number(totalAdmins) <= 1) {
+    return {
+      allowed: false,
+      reason: 'No puedes eliminar al único administrador activo del sistema.'
+    };
+  }
+
+  if (normalizedTarget && normalizedCurrent && normalizedTarget === normalizedCurrent) {
+    return {
+      allowed: false,
+      reason: 'Por seguridad no puedes revocar tu propio correo con el que tienes sesión abierta.'
+    };
+  }
+
+  return { allowed: true, reason: null };
+};
+
+/**
+ * Determina si la URL de /login trae habilitado el enlace de invitación para nuevo staff (?modo=registro o ?staff=1).
+ */
+export const isStaffRegistrationMode = (search = '') => {
+  const params = new URLSearchParams(String(search || ''));
+  return params.get('modo') === 'registro' || params.get('staff') === '1';
+};
+
+/**
+ * Construye el enlace directo para que la jefe comparta por WhatsApp al nuevo personal pre-autorizado en la Lista VIP.
+ */
+export const buildStaffInviteUrl = (origin = '') => {
+  const cleanOrigin = String(origin || '').replace(/\/+$/, '');
+  return `${cleanOrigin}/login?modo=registro`;
+};
+
+
 

@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
-import { Trash2, UserPlus, ShieldAlert, KeyRound, ShieldCheck, Clock, CheckCircle2, Play, Eye, Zap, Square } from 'lucide-react';
+import { Trash2, UserPlus, ShieldAlert, KeyRound, ShieldCheck, Clock, CheckCircle2, Play, Eye, Zap, Square, Link2, Copy } from 'lucide-react';
 import { getAdminUsers, addAdminUser, deleteAdminUser, getSettings, saveSettings } from '../../services/db';
 import {
   ADMIN_SESSION_TIMEOUT_OPTIONS,
   DEFAULT_ADMIN_SESSION_TIMEOUT_MINUTES,
   normalizeSessionTimeoutMinutes,
   formatSessionTimeoutLabel,
-  buildSessionExpiredMessage
+  buildSessionExpiredMessage,
+  canRevokeAdminAccess,
+  buildStaffInviteUrl
 } from '../../utils/orderUtils';
 import { useAuth, LAST_ACTIVITY_STORAGE_KEY } from '../../context/AuthContext';
 import { supabase } from '../../services/supabaseClient';
@@ -22,6 +24,7 @@ function AdminSecurityTab({ settings, setSettings }) {
   const [devRemainingSeconds, setDevRemainingSeconds] = useState(15);
 
   const {
+    user: currentAuthUser,
     isDevTestTimerActive,
     startDevTestTimer,
     stopDevTestTimer,
@@ -107,13 +110,23 @@ function AdminSecurityTab({ settings, setSettings }) {
     }
   };
 
+  const handleCopyStaffInviteLink = async () => {
+    const inviteUrl = buildStaffInviteUrl(window.location.origin);
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      toast.success('Enlace de registro copiado. Envíalo por WhatsApp al correo que acabas de autorizar.');
+    } catch {
+      toast.info(`Comparte este enlace con el nuevo integrante: ${inviteUrl}`);
+    }
+  };
+
   const handleAddAdmin = async (e) => {
     e.preventDefault();
     if (!newEmail.trim()) return;
 
     try {
       await addAdminUser(newEmail);
-      toast.success('Correo autorizado exitosamente');
+      toast.success('Correo autorizado. Ahora cópiale el enlace de registro para que cree su contraseña.');
       setNewEmail('');
       loadAdmins();
     } catch (error) {
@@ -122,6 +135,17 @@ function AdminSecurityTab({ settings, setSettings }) {
   };
 
   const handleDeleteAdmin = (id, email) => {
+    const revokeCheck = canRevokeAdminAccess({
+      targetEmail: email,
+      currentAdminEmail: currentAuthUser?.email,
+      totalAdmins: adminUsers.length
+    });
+
+    if (!revokeCheck.allowed) {
+      toast.error(revokeCheck.reason);
+      return;
+    }
+
     setModalConfig({
       isOpen: true,
       title: 'Revocar Acceso',
@@ -134,7 +158,7 @@ function AdminSecurityTab({ settings, setSettings }) {
           toast.success(`Acceso revocado para ${email}`);
           loadAdmins();
         } catch (error) {
-          toast.error('Error al revocar el acceso');
+          toast.error(error?.message || 'Error al revocar el acceso');
         }
       }
     });
@@ -432,6 +456,49 @@ function AdminSecurityTab({ settings, setSettings }) {
             </button>
           </form>
 
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.85rem',
+              padding: '0.9rem 1.1rem',
+              marginBottom: '1.25rem',
+              borderRadius: '10px',
+              background: 'rgba(229, 169, 0, 0.06)',
+              border: '1px solid rgba(229, 169, 0, 0.22)'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+              <Link2 size={18} style={{ color: 'var(--accent-yellow)', flexShrink: 0 }} />
+              <span>
+                <strong style={{ color: 'var(--text-primary)' }}>¿Nuevo integrante?</strong> Primero autoriza su correo arriba y luego envíale este enlace privado por WhatsApp para que cree su clave.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopyStaffInviteLink}
+              style={{
+                padding: '0.6rem 1rem',
+                borderRadius: '8px',
+                border: '1px solid rgba(229, 169, 0, 0.45)',
+                background: 'rgba(229, 169, 0, 0.14)',
+                color: 'var(--accent-yellow)',
+                fontWeight: '700',
+                fontSize: '0.84rem',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              <Copy size={15} />
+              <span>Copiar Enlace de Registro</span>
+            </button>
+          </div>
+
           <div className="admin-table-container">
             <table className="admin-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
@@ -453,38 +520,84 @@ function AdminSecurityTab({ settings, setSettings }) {
                     </td>
                   </tr>
                 ) : (
-                  adminUsers.map((user) => (
-                    <tr key={user.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.02)' }}>
-                      <td style={{ padding: '1.2rem 1rem', fontWeight: '500', color: 'var(--text-primary)' }}>{user.email}</td>
-                      <td style={{ padding: '1.2rem 1rem', color: 'var(--text-muted)' }}>
-                        {new Date(user.created_at).toLocaleDateString()}
-                      </td>
-                      <td style={{ padding: '1.2rem 1rem' }}>
-                        <div style={{ display: 'flex', gap: '0.8rem', justifyContent: 'flex-end' }}>
-                          <button
-                            onClick={() => handleSendPasswordReset(user.email)}
-                            className="admin-btn-icon"
-                            style={{ padding: '0.6rem 1rem', borderRadius: '6px', background: 'rgba(229, 169, 0, 0.1)', color: 'var(--accent-yellow)', border: '1px solid rgba(229, 169, 0, 0.2)', display: 'flex', gap: '0.5rem', alignItems: 'center', cursor: 'pointer', transition: 'all 0.2s' }}
-                            title="Enviar enlace para cambiar contraseña"
-                            onMouseOver={(e) => { e.currentTarget.style.background = 'rgba(229, 169, 0, 0.2)' }}
-                            onMouseOut={(e) => { e.currentTarget.style.background = 'rgba(229, 169, 0, 0.1)' }}
-                          >
-                            <KeyRound size={16} /> <span className="mobile-hidden" style={{ fontSize: '0.85rem', fontWeight: '600' }}>Recuperar</span>
-                          </button>
-                          <button
-                            onClick={() => handleDeleteAdmin(user.id, user.email)}
-                            className="admin-btn-icon"
-                            style={{ padding: '0.6rem 1rem', borderRadius: '6px', background: 'rgba(255, 45, 85, 0.1)', color: 'var(--accent-pink)', border: '1px solid rgba(255, 45, 85, 0.2)', display: 'flex', alignItems: 'center', cursor: 'pointer', transition: 'all 0.2s' }}
-                            title="Revocar acceso"
-                            onMouseOver={(e) => { e.currentTarget.style.background = 'rgba(255, 45, 85, 0.2)' }}
-                            onMouseOut={(e) => { e.currentTarget.style.background = 'rgba(255, 45, 85, 0.1)' }}
-                          >
-                            <Trash2 size={18} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+                  adminUsers.map((user) => {
+                    const isCurrentAdmin =
+                      Boolean(currentAuthUser?.email) &&
+                      user.email?.toLowerCase().trim() === currentAuthUser.email.toLowerCase().trim();
+                    const revokeCheck = canRevokeAdminAccess({
+                      targetEmail: user.email,
+                      currentAdminEmail: currentAuthUser?.email,
+                      totalAdmins: adminUsers.length
+                    });
+
+                    return (
+                      <tr key={user.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.02)' }}>
+                        <td style={{ padding: '1.2rem 1rem', fontWeight: '500', color: 'var(--text-primary)' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+                            <span>{user.email}</span>
+                            {isCurrentAdmin && (
+                              <span
+                                style={{
+                                  fontSize: '0.7rem',
+                                  fontWeight: '700',
+                                  padding: '0.15rem 0.55rem',
+                                  borderRadius: '999px',
+                                  background: 'rgba(229, 169, 0, 0.16)',
+                                  border: '1px solid rgba(229, 169, 0, 0.4)',
+                                  color: 'var(--accent-yellow)'
+                                }}
+                              >
+                                Sesión actual
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td style={{ padding: '1.2rem 1rem', color: 'var(--text-muted)' }}>
+                          {new Date(user.created_at).toLocaleDateString()}
+                        </td>
+                        <td style={{ padding: '1.2rem 1rem' }}>
+                          <div style={{ display: 'flex', gap: '0.8rem', justifyContent: 'flex-end' }}>
+                            <button
+                              onClick={() => handleSendPasswordReset(user.email)}
+                              className="admin-btn-icon"
+                              style={{ padding: '0.6rem 1rem', borderRadius: '6px', background: 'rgba(229, 169, 0, 0.1)', color: 'var(--accent-yellow)', border: '1px solid rgba(229, 169, 0, 0.2)', display: 'flex', gap: '0.5rem', alignItems: 'center', cursor: 'pointer', transition: 'all 0.2s' }}
+                              title="Enviar enlace para cambiar contraseña"
+                              onMouseOver={(e) => { e.currentTarget.style.background = 'rgba(229, 169, 0, 0.2)' }}
+                              onMouseOut={(e) => { e.currentTarget.style.background = 'rgba(229, 169, 0, 0.1)' }}
+                            >
+                              <KeyRound size={16} /> <span className="mobile-hidden" style={{ fontSize: '0.85rem', fontWeight: '600' }}>Recuperar</span>
+                            </button>
+                            <button
+                              onClick={() => handleDeleteAdmin(user.id, user.email)}
+                              className="admin-btn-icon"
+                              aria-disabled={!revokeCheck.allowed}
+                              style={{
+                                padding: '0.6rem 1rem',
+                                borderRadius: '6px',
+                                background: revokeCheck.allowed ? 'rgba(255, 45, 85, 0.1)' : 'rgba(255, 255, 255, 0.04)',
+                                color: revokeCheck.allowed ? 'var(--accent-pink)' : 'var(--text-muted)',
+                                border: revokeCheck.allowed ? '1px solid rgba(255, 45, 85, 0.2)' : '1px solid rgba(255, 255, 255, 0.08)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                cursor: revokeCheck.allowed ? 'pointer' : 'not-allowed',
+                                opacity: revokeCheck.allowed ? 1 : 0.45,
+                                transition: 'all 0.2s'
+                              }}
+                              title={revokeCheck.allowed ? 'Revocar acceso' : revokeCheck.reason}
+                              onMouseOver={(e) => {
+                                if (revokeCheck.allowed) e.currentTarget.style.background = 'rgba(255, 45, 85, 0.2)';
+                              }}
+                              onMouseOut={(e) => {
+                                if (revokeCheck.allowed) e.currentTarget.style.background = 'rgba(255, 45, 85, 0.1)';
+                              }}
+                            >
+                              <Trash2 size={18} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

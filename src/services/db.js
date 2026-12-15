@@ -245,9 +245,6 @@ export const getSettings = async (forceRefresh = false) => {
 
       if (missingCats.length > 0) {
         mergedCategories = [...mergedCategories, ...missingCats];
-        supabase.from('settings').update({ 
-          config: { ...data.config, customCategories: mergedCategories } 
-        }).eq('id', 1);
       }
 
       const finalConfig = {
@@ -293,12 +290,17 @@ export const saveSettings = async (settings) => {
 
 // ---------------------- PEDIDOS / ESTADÍSTICAS ----------------------
 export const saveOrder = async (orderData) => {
-  const { error } = await supabase.from('orders').insert([orderData]);
+  const safeOrderPayload = {
+    ...orderData,
+    status: 'pendiente',
+    delivery_fee: 0
+  };
+  const { error } = await supabase.from('orders').insert([safeOrderPayload]);
   if (error) {
     // Si la tabla en Supabase aún no tiene las columnas order_type o status (código PostgreSQL 42703),
     // reintentamos con las columnas base para no perder el pedido.
     if (error.code === '42703') {
-      const { order_type, status, ...fallbackOrderData } = orderData;
+      const { order_type, status, ...fallbackOrderData } = safeOrderPayload;
       const { error: retryError } = await supabase.from('orders').insert([fallbackOrderData]);
       if (retryError) {
         console.error("Error inserting order (fallback):", retryError);

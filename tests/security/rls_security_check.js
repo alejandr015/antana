@@ -53,7 +53,11 @@ async function runSecurityChecks() {
     .select('id, customer_name, customer_phone')
     .limit(1);
   const se03Blocked = Boolean(se03Error) || !ordersData || ordersData.length === 0;
-  console.log(`[SE-03] Select anónimo en orders bloqueado/vacío:`, se03Blocked, se03Error?.message || `⚠️ Filas expuestas: ${ordersData?.length || 0} (Aplicar migración RLS)`);
+  console.log(
+    `[SE-03] Select anónimo en orders bloqueado/vacío:`,
+    se03Blocked,
+    se03Blocked ? '0 filas expuestas (OK)' : `⚠️ Filas expuestas: ${ordersData?.length || 0}`
+  );
 
   // SE-05: Subida sin sesión al bucket menu-images
   const testFileName = `rls_test_${Date.now()}.webp`;
@@ -65,6 +69,77 @@ async function runSecurityChecks() {
     await anonClient.storage.from('menu-images').remove([testFileName]);
   }
   console.log(`[SE-05] Upload anónimo a bucket menu-images bloqueado:`, Boolean(se05Error), se05Error?.message || '⚠️ PERMITIDO (Aplicar migración RLS de Storage)');
+
+  // SE-10: Escritura anónima en tabla auxiliar order_items bloqueada por RLS (sin insertar filas reales)
+  const { error: se10Error } = await anonClient
+    .from('order_items')
+    .insert([{
+      order_id: '00000000-0000-0000-0000-000000000000',
+      name_snapshot: 'TEST_RLS_CHECK',
+      quantity: 1,
+      unit_price: 1000
+    }]);
+  const se10RlsBlocked = Boolean(se10Error) && (se10Error.code === '42501' || String(se10Error.message || '').toLowerCase().includes('row-level security'));
+  console.log(
+    `[SE-10] Insert anónimo en order_items bloqueado por RLS:`,
+    se10RlsBlocked,
+    se10RlsBlocked
+      ? se10Error.message
+      : `⚠️ Aún llega a chequeo FK (${se10Error?.code || 'sin error'}) -> Ejecutar supabase/migrations/20261215_security_hardening_a_b1.sql en Supabase`
+  );
+
+  // SE-11: Manipulación de precios y totales inflados en orders bloqueados por RLS + Trigger Validador
+  const { data: sampleMenu } = await anonClient
+    .from('menu_items')
+    .select('id, name, category, price')
+    .not('category', 'like', 'Extras - %')
+    .gt('price', 5000)
+    .limit(1);
+
+  if (sampleMenu && sampleMenu.length > 0) {
+    const dish = sampleMenu[0];
+    const { error: tamperedPriceErr } = await anonClient
+      .from('orders')
+      .insert([{
+        customer_name: 'TEST_SECURITY_TAMPER',
+        customer_phone: '3000000000',
+        order_type: 'pickup',
+        neighborhood: 'Recoger en el local',
+        address: 'Prueba seguridad',
+        payment_method: 'Efectivo',
+        items: [{ id: dish.id, name: dish.name, category: dish.category, price: 100, quantity: 1, extras: [] }],
+        subtotal: 100,
+        delivery_fee: 0,
+        total: 100,
+        status: 'pendiente'
+      }]);
+    console.log(
+      `[SE-11] Pedido con precio manipulado ($100 vs $${dish.price}) rechazado:`,
+      Boolean(tamperedPriceErr),
+      tamperedPriceErr?.message || '⚠️ PERMITIDO'
+    );
+  }
+
+  const { error: inflatedOrderErr } = await anonClient
+    .from('orders')
+    .insert([{
+      customer_name: 'TEST_SECURITY_INFLATED',
+      customer_phone: '3000000001',
+      order_type: 'pickup',
+      neighborhood: 'Recoger en el local',
+      address: 'Prueba seguridad',
+      payment_method: 'Efectivo',
+      items: [],
+      subtotal: 999999999,
+      delivery_fee: 0,
+      total: 999999999,
+      status: 'entregado'
+    }]);
+  console.log(
+    `[SE-11] Pedido falso inflado ($999.999.999 / status entregado) rechazado:`,
+    Boolean(inflatedOrderErr),
+    inflatedOrderErr?.message || '⚠️ PERMITIDO'
+  );
 
   console.log('\n=== 2. Verificación de Esquema y Tablas en Supabase ===\n');
 
