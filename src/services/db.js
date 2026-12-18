@@ -1,7 +1,11 @@
-import { supabase } from './supabaseClient';
-import { DEFAULT_ADMIN_SESSION_TIMEOUT_MINUTES, normalizeSessionTimeoutMinutes } from '../utils/orderUtils';
+import { dataPort, storagePort } from './container';
+import {
+  DEFAULT_ADMIN_SESSION_TIMEOUT_MINUTES,
+  normalizeSessionTimeoutMinutes,
+  normalizeAdminRole
+} from '../utils/orderUtils';
 
-// Caché en memoria y deduplicación de promesas en vuelo para evitar peticiones repetitivas
+// Caché en memoria y deduplicación de promesas en vuelo (agnóstica del proveedor de BD)
 let menuCache = null;
 let menuCacheTimestamp = 0;
 let menuInflight = null;
@@ -55,21 +59,19 @@ export const getMenuItems = async (forceRefresh = false) => {
 
   menuInflight = (async () => {
     try {
-      const { data, error } = await queryWithRetry(() =>
-        supabase.from('menu_items').select('*').order('created_at', { ascending: true })
-      );
+      const { data, error } = await queryWithRetry(() => dataPort.fetchMenuItems());
       if (error || !data) {
-        console.error("Error fetching menu items:", error);
+        console.error('Error fetching menu items:', error);
         return menuCache || [];
       }
-      const formattedData = data.map(item => ({
+      const formattedData = data.map((item) => ({
         id: item.id,
         category: item.category,
         name: item.name,
         description: item.description,
         price: item.price,
-        imageUrl: item.image_url,
-        isOutofStock: item.is_out_of_stock
+        imageUrl: item.imageUrl ?? item.image_url,
+        isOutofStock: item.isOutofStock ?? item.is_out_of_stock
       }));
 
       menuCache = formattedData;
@@ -84,38 +86,25 @@ export const getMenuItems = async (forceRefresh = false) => {
 };
 
 export const saveMenuItem = async (item) => {
-  const payload = {
-    category: item.category,
-    name: item.name,
-    description: item.description,
-    price: item.price,
-    image_url: item.imageUrl,
-    is_out_of_stock: item.isOutofStock || false
-  };
+  const { error } = await dataPort.saveMenuItem(item);
+  if (error) console.error('Error saving menu item:', error);
 
-  if (item.id && item.id.includes('-')) {
-    const { error } = await supabase.from('menu_items').update(payload).eq('id', item.id);
-    if (error) console.error("Error updating menu item:", error);
-  } else {
-    const { error } = await supabase.from('menu_items').insert([payload]);
-    if (error) console.error("Error inserting menu item:", error);
-  }
-  
   menuCache = null; // Invalida caché
   return await getMenuItems();
 };
 
 export const deleteMenuItem = async (id) => {
-  const { error } = await supabase.from('menu_items').delete().eq('id', id);
-  if (error) console.error("Error deleting menu item:", error);
-  
+  const { error } = await dataPort.deleteMenuItem(id);
+  if (error) console.error('Error deleting menu item:', error);
+
   menuCache = null; // Invalida caché
   return await getMenuItems();
 };
 
 export const updateCategoryInAllItems = async (oldName, newName) => {
-  const { error } = await supabase.from('menu_items').update({ category: newName }).eq('category', oldName);
-  if (error) console.error("Error updating category in menu items:", error);
+  const { error } = await dataPort.renameMenuCategory(oldName, newName);
+  if (error) console.error('Error updating category in menu items:', error);
+
   menuCache = null;
   return await getMenuItems();
 };
@@ -130,11 +119,9 @@ export const getNeighborhoods = async (forceRefresh = false) => {
 
   neighborhoodInflight = (async () => {
     try {
-      const { data, error } = await queryWithRetry(() =>
-        supabase.from('neighborhoods').select('*').order('created_at', { ascending: true })
-      );
+      const { data, error } = await queryWithRetry(() => dataPort.fetchNeighborhoods());
       if (error || !data) {
-        console.error("Error fetching neighborhoods:", error);
+        console.error('Error fetching neighborhoods:', error);
         return neighborhoodCache || [];
       }
 
@@ -150,26 +137,17 @@ export const getNeighborhoods = async (forceRefresh = false) => {
 };
 
 export const saveNeighborhood = async (neighborhood) => {
-  const payload = { 
-    name: neighborhood.name, 
-    price: neighborhood.price,
-    isRestricted: neighborhood.isRestricted || false,
-    meetingPointName: neighborhood.meetingPointName || '',
-    meetingPointAddress: neighborhood.meetingPointAddress || '',
-    customAlertMessage: neighborhood.customAlertMessage || ''
-  };
-  if (neighborhood.id && neighborhood.id.includes('-')) {
-    await supabase.from('neighborhoods').update(payload).eq('id', neighborhood.id);
-  } else {
-    await supabase.from('neighborhoods').insert([payload]);
-  }
-  
+  const { error } = await dataPort.saveNeighborhood(neighborhood);
+  if (error) console.error('Error saving neighborhood:', error);
+
   neighborhoodCache = null;
   return await getNeighborhoods();
 };
 
 export const deleteNeighborhood = async (id) => {
-  await supabase.from('neighborhoods').delete().eq('id', id);
+  const { error } = await dataPort.deleteNeighborhood(id);
+  if (error) console.error('Error deleting neighborhood:', error);
+
   neighborhoodCache = null;
   return await getNeighborhoods();
 };
@@ -184,20 +162,19 @@ export const getSettings = async (forceRefresh = false) => {
 
   settingsInflight = (async () => {
     try {
-      const { data, error } = await queryWithRetry(() =>
-        supabase.from('settings').select('config').eq('id', 1).single()
-      );
+      const { data: configData, error } = await queryWithRetry(() => dataPort.fetchSettings());
 
       const defaultSettings = {
         branding: {
           logoUrl: '/antana-logo-oficial.png',
           logoGallery: [], // Almacena hasta 5 logos para festividades
           title: 'Sabor *Angus* Inigualable',
-          description: 'Una mezcla perfecta entre lo industrial y lo retro. Disfruta de la mejor carne Angus certificada en el corazón de Neiva.'
+          description:
+            'Una mezcla perfecta entre lo industrial y lo retro. Disfruta de la mejor carne Angus certificada en el corazón de Neiva.'
         },
         customCategories: [
-          'Hamburguesas', 'Salchipapas', 'Perros Calientes', 'Bebidas', 'Postres', 
-          'Adicionales', 'Extras - Salsas', 'Extras - Ingredientes Hamburguesas', 
+          'Hamburguesas', 'Salchipapas', 'Perros Calientes', 'Bebidas', 'Postres',
+          'Adicionales', 'Extras - Salsas', 'Extras - Ingredientes Hamburguesas',
           'Extras - Ingredientes Perros', 'Extras - Ingredientes Salchipapas', 'Extras - Opciones Bebidas'
         ],
         preOrderAlert: { active: false, title: '', message: '', allowContinue: true },
@@ -228,37 +205,36 @@ export const getSettings = async (forceRefresh = false) => {
         }
       };
 
-      if (error) {
-        console.error("Error fetching settings:", error);
+      if (error || !configData) {
+        if (error) console.error('Error fetching settings:', error);
         return settingsCache || defaultSettings;
       }
 
-      let mergedCategories = data.config.customCategories || [];
+      let mergedCategories = configData.customCategories || [];
 
       const requiredCats = [
-        'Hamburguesas', 'Salchipapas', 'Perros Calientes', 'Bebidas', 'Postres', 
-        'Adicionales', 'Extras - Salsas', 'Extras - Ingredientes Hamburguesas', 
+        'Hamburguesas', 'Salchipapas', 'Perros Calientes', 'Bebidas', 'Postres',
+        'Adicionales', 'Extras - Salsas', 'Extras - Ingredientes Hamburguesas',
         'Extras - Ingredientes Perros', 'Extras - Ingredientes Salchipapas', 'Extras - Opciones Bebidas'
       ];
 
-      const missingCats = requiredCats.filter(cat => !mergedCategories.includes(cat));
-
+      const missingCats = requiredCats.filter((cat) => !mergedCategories.includes(cat));
       if (missingCats.length > 0) {
         mergedCategories = [...mergedCategories, ...missingCats];
       }
 
       const finalConfig = {
         ...defaultSettings,
-        ...data.config,
-        sessionTimeoutMinutes: normalizeSessionTimeoutMinutes(data.config?.sessionTimeoutMinutes),
+        ...configData,
+        sessionTimeoutMinutes: normalizeSessionTimeoutMinutes(configData?.sessionTimeoutMinutes),
         customCategories: mergedCategories,
         productRecommendations: {
           ...defaultSettings.productRecommendations,
-          ...(data.config.productRecommendations || {})
+          ...(configData.productRecommendations || {})
         },
         categoryLimits: {
           ...defaultSettings.categoryLimits,
-          ...(data.config.categoryLimits || {})
+          ...(configData.categoryLimits || {})
         }
       };
 
@@ -274,17 +250,17 @@ export const getSettings = async (forceRefresh = false) => {
 };
 
 export const saveSettings = async (settings) => {
-  const { error } = await supabase.from('settings').update({ config: settings, updated_at: new Date() }).eq('id', 1);
-  if (error) console.error("Error updating settings:", error);
-  
+  const { error } = await dataPort.saveSettings(settings);
+  if (error) console.error('Error updating settings:', error);
+
   settingsCache = settings; // Update cache immediately
   settingsCacheTimestamp = Date.now();
-  
+
   // Despachar evento para que componentes como Navbar se actualicen automáticamente
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('settingsUpdated', { detail: settings }));
   }
-  
+
   return settings;
 };
 
@@ -295,45 +271,25 @@ export const saveOrder = async (orderData) => {
     status: 'pendiente',
     delivery_fee: 0
   };
-  const { error } = await supabase.from('orders').insert([safeOrderPayload]);
+  const { error } = await dataPort.createOrder(safeOrderPayload);
   if (error) {
-    // Si la tabla en Supabase aún no tiene las columnas order_type o status (código PostgreSQL 42703),
-    // reintentamos con las columnas base para no perder el pedido.
-    if (error.code === '42703') {
-      const { order_type, status, ...fallbackOrderData } = safeOrderPayload;
-      const { error: retryError } = await supabase.from('orders').insert([fallbackOrderData]);
-      if (retryError) {
-        console.error("Error inserting order (fallback):", retryError);
-        throw retryError;
-      }
-      return;
-    }
-    console.error("Error inserting order:", error);
+    console.error('Error inserting order:', error);
     throw error;
   }
 };
 
 export const updateOrderStatus = async (orderId, status) => {
-  const { error } = await supabase.from('orders').update({ status }).eq('id', orderId);
+  const { error } = await dataPort.updateOrderStatus(orderId, status);
   if (error) {
-    console.error("Error updating order status:", error);
+    console.error('Error updating order status:', error);
     throw error;
   }
 };
 
 export const getOrders = async (startDate, endDate) => {
-  let query = supabase.from('orders').select('*');
-  
-  if (startDate) {
-    query = query.gte('created_at', startDate.toISOString());
-  }
-  if (endDate) {
-    query = query.lte('created_at', endDate.toISOString());
-  }
-  
-  const { data, error } = await query.order('created_at', { ascending: false });
+  const { data, error } = await dataPort.fetchOrders(startDate, endDate);
   if (error) {
-    console.error("Error fetching orders:", error);
+    console.error('Error fetching orders:', error);
     return [];
   }
   return data;
@@ -341,55 +297,57 @@ export const getOrders = async (startDate, endDate) => {
 
 // ---------------------- STORAGE (IMAGENES) ----------------------
 export const uploadImage = async (fileBlob, fileName) => {
-  // Limpiamos el nombre del archivo para evitar problemas en URLs
-  const safeName = fileName.replace(/[^a-zA-Z0-9.\-_]/g, '_');
-  const filePath = `public/${Date.now()}_${safeName}`;
-
-  const { data, error } = await supabase
-    .storage
-    .from('menu-images')
-    .upload(filePath, fileBlob, {
-      cacheControl: '3600',
-      upsert: false,
-      contentType: 'image/webp'
-    });
-
-  if (error) {
+  try {
+    return await storagePort.uploadImage(fileBlob, fileName);
+  } catch (error) {
     console.error('Error uploading image:', error);
     throw error;
   }
-
-  const { data: { publicUrl } } = supabase
-    .storage
-    .from('menu-images')
-    .getPublicUrl(filePath);
-
-  return publicUrl;
 };
 
-// ---------------------- ADMINISTRADORES (Seguridad) ----------------------
+// ---------------------- ADMINISTRADORES Y AUDITORÍA (Seguridad) ----------------------
 export const getAdminUsers = async () => {
-  const { data, error } = await supabase.from('admin_users').select('*').order('created_at', { ascending: false });
+  const { data, error } = await dataPort.fetchAdminUsers();
   if (error) {
-    console.error("Error fetching admin users:", error);
+    console.error('Error fetching admin users:', error);
     return [];
   }
-  return data;
+  return (data || []).map((row) => ({
+    ...row,
+    // Si la migración SQL de roles aún no se ha aplicado, tratar cuentas existentes como 'owner'
+    role: normalizeAdminRole(row.role, 'owner')
+  }));
 };
 
-export const addAdminUser = async (email) => {
-  const { error } = await supabase.from('admin_users').insert([{ email: email.toLowerCase().trim() }]);
+export const addAdminUser = async (email, role = 'staff') => {
+  const { error } = await dataPort.addAdminUser(email, role);
   if (error) {
-    console.error("Error adding admin user:", error);
+    console.error('Error adding admin user:', error);
+    throw error;
+  }
+};
+
+export const updateAdminUserRole = async (id, role) => {
+  const { error } = await dataPort.updateAdminUserRole(id, role);
+  if (error) {
+    console.error('Error updating admin user role:', error);
     throw error;
   }
 };
 
 export const deleteAdminUser = async (id) => {
-  const { error } = await supabase.from('admin_users').delete().eq('id', id);
+  const { error } = await dataPort.deleteAdminUser(id);
   if (error) {
-    console.error("Error deleting admin user:", error);
+    console.error('Error deleting admin user:', error);
     throw error;
   }
 };
 
+export const getAdminAuditLogs = async (limit = 150) => {
+  const { logs, migrationPending, error } = await dataPort.fetchAdminAuditLogs(limit);
+  if (error) {
+    console.error('Error fetching admin audit logs:', error);
+    return { logs: [], migrationPending: false, error };
+  }
+  return { logs: logs || [], migrationPending: Boolean(migrationPending) };
+};

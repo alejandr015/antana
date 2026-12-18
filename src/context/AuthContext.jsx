@@ -1,10 +1,19 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import { supabase } from '../services/supabaseClient';
 import { getSettings } from '../services/db';
+import {
+  getAuthSession,
+  subscribeToAuthChanges,
+  signInAdmin,
+  signUpAdmin,
+  signOutAdmin,
+  checkAdminPermissionsByEmail
+} from '../services/authService';
 import {
   DEFAULT_ADMIN_SESSION_TIMEOUT_MINUTES,
   normalizeSessionTimeoutMinutes,
-  isAdminSessionExpired
+  isAdminSessionExpired,
+  normalizeAdminRole,
+  canAccessSecurityAndAudit
 } from '../utils/orderUtils';
 
 const AuthContext = createContext({});
@@ -21,6 +30,7 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   const [isAdmin, setIsAdmin] = useState(false);
+  const [adminRole, setAdminRole] = useState(null);
   const [isRecoveringPassword, setIsRecoveringPassword] = useState(false);
   const [sessionTimeoutMinutes, setSessionTimeoutMinutes] = useState(() =>
     normalizeSessionTimeoutMinutes(
@@ -70,11 +80,12 @@ export const AuthProvider = ({ children }) => {
     sessionStorage.setItem(SESSION_EXPIRED_NOTICE_KEY, String(normalizedMinutes));
     setSessionExpiredMinutes(normalizedMinutes);
     setIsAdmin(false);
+    setAdminRole(null);
     setUser(null);
     setSession(null);
 
     try {
-      await supabase.auth.signOut();
+      await signOutAdmin();
     } catch {
       // Ignorar fallo de red al cerrar sesión local
     } finally {
@@ -123,24 +134,23 @@ export const AuthProvider = ({ children }) => {
   const verifyAdminStatus = async (currentUser) => {
     if (!currentUser) {
       setIsAdmin(false);
+      setAdminRole(null);
       return false;
     }
     const normalizedEmail = currentUser.email?.toLowerCase().trim();
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const { data, error } = await supabase
-          .from('admin_users')
-          .select('id')
-          .eq('email', normalizedEmail)
-          .single();
+        const { found, role, error } = await checkAdminPermissionsByEmail(normalizedEmail);
 
-        if (!error && data) {
+        if (!error && found) {
+          const resolvedRole = normalizeAdminRole(role, 'owner');
           setIsAdmin(true);
+          setAdminRole(resolvedRole);
           return true;
         }
-        // PGRST116 = 0 filas encontradas (el usuario autenticado no es admin)
-        if (error?.code === 'PGRST116') {
+        if (!error && !found) {
           setIsAdmin(false);
+          setAdminRole(null);
           return false;
         }
       } catch {
@@ -151,6 +161,7 @@ export const AuthProvider = ({ children }) => {
       }
     }
     setIsAdmin(false);
+    setAdminRole(null);
     return false;
   };
 
@@ -192,7 +203,7 @@ export const AuthProvider = ({ children }) => {
 
     const initializeSession = async () => {
       try {
-        const { data: { session: activeSession } } = await supabase.auth.getSession();
+        const { session: activeSession } = await getAuthSession();
 
         if (activeSession?.user) {
           let effectiveTimeout = timeoutMinutesRef.current;
@@ -239,7 +250,7 @@ export const AuthProvider = ({ children }) => {
 
     initializeSession();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, nextSession) => {
+    const subscription = subscribeToAuthChanges(async (event, nextSession) => {
       if (event === 'PASSWORD_RECOVERY') {
         setIsRecoveringPassword(true);
       }
@@ -268,6 +279,7 @@ export const AuthProvider = ({ children }) => {
         }
       } else {
         setIsAdmin(false);
+        setAdminRole(null);
       }
 
       setSession(nextSession);
@@ -349,13 +361,10 @@ export const AuthProvider = ({ children }) => {
     };
   }, [user, isAdmin, isRecoveringPassword, isDevTestTimerActive, getEffectiveTimeoutMinutes, recordPresence, triggerSessionExpiration]);
 
-  // Iniciar sesión con correo y contraseña
-  const signInWithPassword = async (email, password) => {
+  // Iniciar sesión con correo, contraseña y token anti-bots opcional (Cloudflare Turnstile)
+  const signInWithPassword = async (email, password, captchaToken) => {
     manualSignOutRef.current = false;
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.toLowerCase().trim(),
-      password,
-    });
+    const { data, error } = await signInAdmin(email, password, captchaToken);
     const adminVerified = !error && data?.user ? await verifyAdminStatus(data.user) : false;
     if (adminVerified) {
       const now = Date.now();
@@ -366,12 +375,9 @@ export const AuthProvider = ({ children }) => {
     return { data, error, isAdmin: adminVerified };
   };
   
-  // Registrarse con correo y contraseña
-  const signUp = async (email, password) => {
-    const { data, error } = await supabase.auth.signUp({
-      email: email.toLowerCase().trim(),
-      password,
-    });
+  // Registrarse con correo, contraseña y token anti-bots opcional (Cloudflare Turnstile)
+  const signUp = async (email, password, captchaToken) => {
+    const { data, error } = await signUpAdmin(email, password, captchaToken);
     return { data, error };
   };
 
@@ -380,10 +386,11 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem(LAST_ACTIVITY_STORAGE_KEY);
     clearSessionExpiredNotice();
     setIsAdmin(false);
+    setAdminRole(null);
     setUser(null);
     setSession(null);
     try {
-      await supabase.auth.signOut();
+      await signOutAdmin();
     } finally {
       setTimeout(() => {
         manualSignOutRef.current = false;
@@ -395,6 +402,8 @@ export const AuthProvider = ({ children }) => {
     user,
     session,
     isAdmin,
+    adminRole,
+    isOwner: canAccessSecurityAndAudit(adminRole),
     loading,
     isRecoveringPassword,
     setIsRecoveringPassword,

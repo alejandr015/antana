@@ -1,12 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { supabase } from '../services/supabaseClient';
+import {
+  resendConfirmationEmail,
+  sendPasswordResetEmail,
+  updateAccountPassword
+} from '../services/authService';
 import { isStaffRegistrationMode } from '../utils/orderUtils';
 import { motion } from 'framer-motion';
 import { Lock, Mail, ArrowRight, Loader, Eye, EyeOff, UserPlus, KeyRound, AlertCircle, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import LoadingScreen from '../components/LoadingScreen';
+import TurnstileWidget from '../components/TurnstileWidget';
 
 // Componente visual para medir la fuerza de la contraseña
 const PasswordStrengthMeter = ({ password }) => {
@@ -70,6 +75,9 @@ function Login() {
   });
   const [showResendEmail, setShowResendEmail] = useState(false);
   const [countdown, setCountdown] = useState(0);
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaResetSignal, setCaptchaResetSignal] = useState(0);
+  const turnstileEnabled = Boolean(import.meta.env.VITE_TURNSTILE_SITE_KEY);
 
   const { signInWithPassword, signUp, signOut, user, isAdmin, isRecoveringPassword, setIsRecoveringPassword } = useAuth();
 
@@ -114,11 +122,13 @@ function Login() {
   }
 
   const handleResendConfirmation = async () => {
+    if (turnstileEnabled && !captchaToken) {
+      toast.error('Completa primero la verificación anti-bots.');
+      return;
+    }
     setLoading(true);
-    const { error: resendError } = await supabase.auth.resend({
-      type: 'signup',
-      email: email,
-    });
+    const { error: resendError } = await resendConfirmationEmail(email, captchaToken);
+    setCaptchaResetSignal((c) => c + 1);
     setLoading(false);
     
     if (resendError) {
@@ -140,10 +150,16 @@ function Login() {
       return;
     }
 
+    if (turnstileEnabled && mode !== 'update_password' && !captchaToken) {
+      setError('Por favor completa la verificación de seguridad anti-bots antes de continuar.');
+      return;
+    }
+
     setLoading(true);
 
     if (mode === 'login') {
-      const { error: authError, isAdmin: adminVerified } = await signInWithPassword(email, password);
+      const { error: authError, isAdmin: adminVerified } = await signInWithPassword(email, password, captchaToken);
+      setCaptchaResetSignal((c) => c + 1);
       setLoading(false);
 
       if (authError) {
@@ -212,7 +228,8 @@ function Login() {
         return;
       }
 
-      const { error: authError } = await signUp(email, password);
+      const { error: authError } = await signUp(email, password, captchaToken);
+      setCaptchaResetSignal((c) => c + 1);
       setLoading(false);
 
       if (authError) {
@@ -228,7 +245,8 @@ function Login() {
         setConfirmPassword('');
       }
     } else if (mode === 'forgot') {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email);
+      const { error: resetError } = await sendPasswordResetEmail(email, captchaToken);
+      setCaptchaResetSignal((c) => c + 1);
       setLoading(false);
       
       // Siempre mostramos éxito para evitar que un atacante sepa si un correo existe o no
@@ -252,9 +270,7 @@ function Login() {
         return;
       }
 
-      const { error: updateError } = await supabase.auth.updateUser({
-        password: password
-      });
+      const { error: updateError } = await updateAccountPassword(password);
       
       setLoading(false);
       if (updateError) {
@@ -443,6 +459,13 @@ function Login() {
                     {showConfirmPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                   </button>
                 </div>
+              )}
+
+              {mode !== 'update_password' && (
+                <TurnstileWidget
+                  onVerify={setCaptchaToken}
+                  resetSignal={captchaResetSignal}
+                />
               )}
 
               <button 
