@@ -446,10 +446,53 @@ export const isSafeAssetUrl = (url = '', fallback = '/antana-logo-oficial.png') 
 };
 
 /**
- * Verifica si es seguro revocar el acceso de un administrador evitando auto-bloqueo
- * (borrarse a sí mismo o dejar a Antana con 0 administradores).
+ * Roles administrativos disponibles en Antana.
+ * - owner: Propietario / Jefe (acceso total + Seguridad, Roles VIP y Bitácora de Auditoría).
+ * - staff: Administrador Operativo (gestiona menú, agotados, alertas y pedidos, sin acceso a Seguridad ni Auditoría).
  */
-export const canRevokeAdminAccess = ({ targetEmail = '', currentAdminEmail = '', totalAdmins = 0 } = {}) => {
+export const ADMIN_ROLES = [
+  {
+    id: 'staff',
+    label: 'Staff Operativo',
+    shortLabel: 'Staff',
+    description: 'Gestiona menú, agotados, alertas y pedidos. No ve Seguridad ni Historial.'
+  },
+  {
+    id: 'owner',
+    label: 'Propietario / Jefe',
+    shortLabel: 'Jefe / Owner',
+    description: 'Control total, gestión de accesos VIP y Bitácora de Auditoría.'
+  }
+];
+
+/**
+ * Normaliza el rol administrativo garantizando un valor seguro ('owner' o 'staff').
+ */
+export const normalizeAdminRole = (role, fallback = 'staff') => {
+  if (role === undefined || role === null || String(role).trim() === '') {
+    return fallback === 'owner' ? 'owner' : 'staff';
+  }
+  return String(role).toLowerCase().trim() === 'owner' ? 'owner' : 'staff';
+};
+
+/**
+ * Determina si el rol actual tiene permiso para ver y gestionar Seguridad, Accesos VIP y la Bitácora de Auditoría.
+ */
+export const canAccessSecurityAndAudit = (role) => {
+  return normalizeAdminRole(role, 'staff') === 'owner';
+};
+
+/**
+ * Verifica si es seguro revocar el acceso de un administrador evitando auto-bloqueo
+ * (borrarse a sí mismo, dejar 0 administradores o borrar al último Propietario/Owner).
+ */
+export const canRevokeAdminAccess = ({
+  targetEmail = '',
+  currentAdminEmail = '',
+  totalAdmins = 0,
+  targetRole = 'staff',
+  ownerCount = null
+} = {}) => {
   const normalizedTarget = String(targetEmail || '').toLowerCase().trim();
   const normalizedCurrent = String(currentAdminEmail || '').toLowerCase().trim();
 
@@ -467,7 +510,137 @@ export const canRevokeAdminAccess = ({ targetEmail = '', currentAdminEmail = '',
     };
   }
 
+  if (
+    normalizeAdminRole(targetRole, 'staff') === 'owner' &&
+    ownerCount !== null &&
+    Number(ownerCount) <= 1
+  ) {
+    return {
+      allowed: false,
+      reason: 'Debe quedar al menos un Propietario / Jefe activo en el sistema.'
+    };
+  }
+
   return { allowed: true, reason: null };
+};
+
+/**
+ * Verifica si es seguro cambiar el rol de un administrador sin dejar al sistema sin Propietarios (Owners).
+ */
+export const canChangeAdminRole = ({
+  targetEmail = '',
+  currentAdminEmail = '',
+  currentTargetRole = 'staff',
+  nextRole = 'staff',
+  ownerCount = 1
+} = {}) => {
+  const normalizedTarget = String(targetEmail || '').toLowerCase().trim();
+  const normalizedCurrent = String(currentAdminEmail || '').toLowerCase().trim();
+  const fromRole = normalizeAdminRole(currentTargetRole, 'staff');
+  const toRole = normalizeAdminRole(nextRole, 'staff');
+
+  if (fromRole === toRole) {
+    return { allowed: false, reason: 'El usuario ya tiene asignado ese rol.' };
+  }
+
+  if (fromRole === 'owner' && toRole !== 'owner') {
+    if (normalizedTarget && normalizedCurrent && normalizedTarget === normalizedCurrent) {
+      return {
+        allowed: false,
+        reason: 'Por seguridad no puedes quitarte a ti mismo el rol de Propietario.'
+      };
+    }
+    if (Number(ownerCount) <= 1) {
+      return {
+        allowed: false,
+        reason: 'Debe quedar al menos un Propietario / Jefe activo en Antana.'
+      };
+    }
+  }
+
+  return { allowed: true, reason: null };
+};
+
+/**
+ * Convierte los objetos before_data y after_data de un registro de auditoría en una lista legible en español
+ * para mostrar claramente "Antes -> Después" a la jefe.
+ */
+export const formatAuditFieldDiffs = (beforeData = null, afterData = null) => {
+  const b = beforeData && typeof beforeData === 'object' ? beforeData : {};
+  const a = afterData && typeof afterData === 'object' ? afterData : {};
+  const keys = Array.from(new Set([...Object.keys(b), ...Object.keys(a)]));
+
+  const labelsMap = {
+    name: 'Nombre',
+    category: 'Categoría',
+    price: 'Precio',
+    is_out_of_stock: 'Disponibilidad',
+    description: 'Descripción',
+    email: 'Correo',
+    role: 'Rol',
+    status: 'Estado del pedido',
+    sessionTimeoutMinutes: 'Cierre por inactividad',
+    preOrderAlert: 'Alerta previa de pedido',
+    branding: 'Perfil y Marca'
+  };
+
+  const formatVal = (key, val) => {
+    if (val === undefined || val === null) return '—';
+    if (key === 'price' && typeof val === 'number') {
+      return `$${val.toLocaleString('es-CO')}`;
+    }
+    if (key === 'is_out_of_stock') {
+      return val ? 'Agotado' : 'Disponible';
+    }
+    if (key === 'role') {
+      return normalizeAdminRole(val) === 'owner' ? 'Propietario / Jefe' : 'Staff Operativo';
+    }
+    if (key === 'sessionTimeoutMinutes') {
+      return formatSessionTimeoutLabel(val);
+    }
+    if (typeof val === 'object') {
+      if ('active' in val) {
+        return val.active ? `Activa (${val.title || 'Sin título'})` : 'Inactiva';
+      }
+      if ('title' in val) {
+        return String(val.title || '');
+      }
+      return JSON.stringify(val);
+    }
+    return String(val);
+  };
+
+  return keys
+    .filter((key) => JSON.stringify(b[key]) !== JSON.stringify(a[key]))
+    .map((key) => ({
+      field: key,
+      label: labelsMap[key] || key,
+      before: formatVal(key, b[key]),
+      after: formatVal(key, a[key])
+    }));
+};
+
+/**
+ * Construye el archivo estructurado de respaldo completo del catálogo y ajustes de Antana.
+ */
+export const buildMenuBackupPayload = ({ items = [], settings = {}, exportedBy = '', now = new Date() } = {}) => {
+  const safeItems = Array.isArray(items) ? items : [];
+  const mainDishes = safeItems.filter((i) => !String(i.category || '').startsWith('Extras - ')).length;
+  const extras = safeItems.length - mainDishes;
+
+  return {
+    app: 'Antana Hamburguesería',
+    backupVersion: '1.0',
+    exportedAt: now.toISOString(),
+    exportedBy: String(exportedBy || 'owner').toLowerCase().trim(),
+    summary: {
+      totalItems: safeItems.length,
+      mainDishes,
+      extras
+    },
+    items: safeItems,
+    settings: settings || {}
+  };
 };
 
 /**

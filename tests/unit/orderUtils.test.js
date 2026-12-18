@@ -24,7 +24,13 @@ import {
   isAdminSessionExpired,
   buildSessionExpiredMessage,
   isSafeAssetUrl,
+  ADMIN_ROLES,
+  normalizeAdminRole,
+  canAccessSecurityAndAudit,
   canRevokeAdminAccess,
+  canChangeAdminRole,
+  formatAuditFieldDiffs,
+  buildMenuBackupPayload,
   isStaffRegistrationMode,
   buildStaffInviteUrl
 } from '../../src/utils/orderUtils.js';
@@ -442,5 +448,104 @@ describe('3. Verificación de Flujos E2E Cliente, Admin y No Funcionales (CL-01.
     assert.equal(sqlHardening.includes('prevent_admin_lockout'), true);
     assert.equal(sqlHardening.includes('validate_and_price_order'), true);
     assert.equal(sqlHardening.includes("default_sin_hielo"), true);
+  });
+
+  it('SE-12..SE-14: Separación de Roles (Owner vs Staff), Bitácora Inborrable de Auditoría, Respaldo JSON y Escudo Turnstile', () => {
+    // 1. Roles normalizados y acceso exclusivo de Owner a Seguridad y Auditoría
+    assert.equal(ADMIN_ROLES.length, 2);
+    assert.equal(normalizeAdminRole('owner'), 'owner');
+    assert.equal(normalizeAdminRole('OWNER '), 'owner');
+    assert.equal(normalizeAdminRole('staff'), 'staff');
+    assert.equal(normalizeAdminRole(undefined, 'owner'), 'owner');
+    assert.equal(normalizeAdminRole(undefined, 'staff'), 'staff');
+    assert.equal(canAccessSecurityAndAudit('owner'), true);
+    assert.equal(canAccessSecurityAndAudit('staff'), false);
+
+    // 2. Protección del último Owner al eliminar o degradar rol
+    assert.equal(
+      canRevokeAdminAccess({
+        targetEmail: 'jefe@antana.com',
+        currentAdminEmail: 'otro-owner@antana.com',
+        totalAdmins: 4,
+        targetRole: 'owner',
+        ownerCount: 1
+      }).allowed,
+      false
+    );
+    assert.equal(
+      canChangeAdminRole({
+        targetEmail: 'jefe@antana.com',
+        currentAdminEmail: 'jefe@antana.com',
+        currentTargetRole: 'owner',
+        nextRole: 'staff',
+        ownerCount: 2
+      }).allowed,
+      false
+    );
+    assert.equal(
+      canChangeAdminRole({
+        targetEmail: 'otro@antana.com',
+        currentAdminEmail: 'jefe@antana.com',
+        currentTargetRole: 'owner',
+        nextRole: 'staff',
+        ownerCount: 1
+      }).allowed,
+      false
+    );
+    assert.equal(
+      canChangeAdminRole({
+        targetEmail: 'empleado@antana.com',
+        currentAdminEmail: 'jefe@antana.com',
+        currentTargetRole: 'staff',
+        nextRole: 'owner',
+        ownerCount: 1
+      }).allowed,
+      true
+    );
+
+    // 3. Comparador legible "Antes -> Después" para la bitácora de la Jefe
+    const diffs = formatAuditFieldDiffs(
+      { name: 'Antana Angus', price: 28000, is_out_of_stock: false },
+      { name: 'Antana Angus', price: 30000, is_out_of_stock: true }
+    );
+    assert.equal(diffs.length, 2);
+    assert.equal(diffs[0].label, 'Precio');
+    assert.equal(diffs[0].before, '$28.000');
+    assert.equal(diffs[0].after, '$30.000');
+    assert.equal(diffs[1].before, 'Disponible');
+    assert.equal(diffs[1].after, 'Agotado');
+
+    // 4. Generador de respaldo JSON completo del menú y configuración
+    const backup = buildMenuBackupPayload({
+      items: [
+        { id: '1', name: 'Burger', category: 'Hamburguesas', price: 28000 },
+        { id: '2', name: 'Tocineta', category: 'Extras - Ingredientes Hamburguesas', price: 4000 }
+      ],
+      settings: { branding: { title: 'Antana' } },
+      exportedBy: 'Jefe@Antana.com'
+    });
+    assert.equal(backup.summary.totalItems, 2);
+    assert.equal(backup.summary.mainDishes, 1);
+    assert.equal(backup.summary.extras, 1);
+    assert.equal(backup.exportedBy, 'jefe@antana.com');
+
+    // 5. Verificación de integración en Admin.jsx, Login.jsx, TurnstileWidget y migración SQL
+    const adminCode = fs.readFileSync(path.join(rootDir, 'src/pages/Admin.jsx'), 'utf8');
+    const loginCode = fs.readFileSync(path.join(rootDir, 'src/pages/Login.jsx'), 'utf8');
+    const auditUiCode = fs.readFileSync(path.join(rootDir, 'src/components/admin/AdminAuditLogSection.jsx'), 'utf8');
+    const vercelCfg = JSON.parse(fs.readFileSync(path.join(rootDir, 'vercel.json'), 'utf8'));
+    const cspValue = vercelCfg.headers[0].headers.find((h) => h.key === 'Content-Security-Policy').value;
+    const sqlRolesAudit = fs.readFileSync(
+      path.join(rootDir, 'supabase/migrations/20261215_roles_and_audit_logs.sql'),
+      'utf8'
+    );
+
+    assert.equal(adminCode.includes('{isOwner && ('), true);
+    assert.equal(auditUiCode.includes('Descargar Respaldo del Menú'), true);
+    assert.equal(loginCode.includes('TurnstileWidget'), true);
+    assert.equal(cspValue.includes('https://challenges.cloudflare.com'), true);
+    assert.equal(sqlRolesAudit.includes('CREATE TABLE IF NOT EXISTS public.admin_audit_logs'), true);
+    assert.equal(sqlRolesAudit.includes('CREATE OR REPLACE FUNCTION public.is_owner()'), true);
+    assert.equal(sqlRolesAudit.includes('CREATE OR REPLACE FUNCTION public.record_admin_audit()'), true);
   });
 });

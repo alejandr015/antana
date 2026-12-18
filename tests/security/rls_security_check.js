@@ -141,6 +141,34 @@ async function runSecurityChecks() {
     inflatedOrderErr?.message || '⚠️ PERMITIDO'
   );
 
+  // SE-12: Bitácora de auditoría admin_audit_logs invisible e inmutable para visitantes/no-owners
+  const { data: auditSelectData, error: auditSelectErr } = await anonClient
+    .from('admin_audit_logs')
+    .select('id, actor_email, summary')
+    .limit(1);
+  const auditTableMissing =
+    auditSelectErr?.code === '42P01' || auditSelectErr?.code === 'PGRST205';
+  if (auditTableMissing) {
+    console.log(
+      `[SE-12] Tabla admin_audit_logs pendiente de crear en Supabase:`,
+      '⚠️ Ejecutar supabase/migrations/20261215_roles_and_audit_logs.sql'
+    );
+  } else {
+    const se12ReadBlocked = Boolean(auditSelectErr) || !auditSelectData || auditSelectData.length === 0;
+    const { error: auditInsertErr } = await anonClient
+      .from('admin_audit_logs')
+      .insert([{
+        actor_email: 'intruder@test.com',
+        actor_role: 'staff',
+        module: 'menu',
+        action: 'DELETE',
+        target_name: 'TEST',
+        summary: 'Fake log'
+      }]);
+    console.log(`[SE-12] Lectura anónima en admin_audit_logs bloqueada:`, se12ReadBlocked, '0 filas expuestas');
+    console.log(`[SE-12] Inserción externa en admin_audit_logs bloqueada:`, Boolean(auditInsertErr), auditInsertErr?.message || '⚠️ PERMITIDO');
+  }
+
   console.log('\n=== 2. Verificación de Esquema y Tablas en Supabase ===\n');
 
   // Verificar columnas order_type y status en orders

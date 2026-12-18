@@ -1,23 +1,29 @@
 import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
-import { Trash2, UserPlus, ShieldAlert, KeyRound, ShieldCheck, Clock, CheckCircle2, Play, Eye, Zap, Square, Link2, Copy } from 'lucide-react';
-import { getAdminUsers, addAdminUser, deleteAdminUser, getSettings, saveSettings } from '../../services/db';
+import { Trash2, UserPlus, ShieldAlert, KeyRound, ShieldCheck, Clock, CheckCircle2, Play, Eye, Zap, Square, Link2, Copy, History, Crown, Wrench } from 'lucide-react';
+import { getAdminUsers, addAdminUser, updateAdminUserRole, deleteAdminUser, getSettings, saveSettings } from '../../services/db';
 import {
+  ADMIN_ROLES,
   ADMIN_SESSION_TIMEOUT_OPTIONS,
   DEFAULT_ADMIN_SESSION_TIMEOUT_MINUTES,
   normalizeSessionTimeoutMinutes,
   formatSessionTimeoutLabel,
   buildSessionExpiredMessage,
+  normalizeAdminRole,
   canRevokeAdminAccess,
+  canChangeAdminRole,
   buildStaffInviteUrl
 } from '../../utils/orderUtils';
 import { useAuth, LAST_ACTIVITY_STORAGE_KEY } from '../../context/AuthContext';
 import { supabase } from '../../services/supabaseClient';
 import AlertModal from '../AlertModal';
+import AdminAuditLogSection from './AdminAuditLogSection';
 
-function AdminSecurityTab({ settings, setSettings }) {
+function AdminSecurityTab({ items = [], settings, setSettings }) {
+  const [subTab, setSubTab] = useState('access'); // 'access' | 'audit'
   const [adminUsers, setAdminUsers] = useState([]);
   const [newEmail, setNewEmail] = useState('');
+  const [newRole, setNewRole] = useState('staff');
   const [loading, setLoading] = useState(true);
   const [savingTimeout, setSavingTimeout] = useState(false);
   const [previewExpiredModalOpen, setPreviewExpiredModalOpen] = useState(false);
@@ -25,11 +31,14 @@ function AdminSecurityTab({ settings, setSettings }) {
 
   const {
     user: currentAuthUser,
+    isOwner,
     isDevTestTimerActive,
     startDevTestTimer,
     stopDevTestTimer,
     simulateSessionExpiration
   } = useAuth();
+
+  const ownerCount = adminUsers.filter((u) => normalizeAdminRole(u.role, 'owner') === 'owner').length;
 
   const activeTimeoutMinutes = normalizeSessionTimeoutMinutes(
     settings?.sessionTimeoutMinutes ??
@@ -125,20 +134,48 @@ function AdminSecurityTab({ settings, setSettings }) {
     if (!newEmail.trim()) return;
 
     try {
-      await addAdminUser(newEmail);
-      toast.success('Correo autorizado. Ahora cópiale el enlace de registro para que cree su contraseña.');
+      await addAdminUser(newEmail, newRole);
+      const roleLabel = normalizeAdminRole(newRole) === 'owner' ? 'Propietario / Jefe' : 'Staff Operativo';
+      toast.success(`Correo autorizado como ${roleLabel}. Cópiale el enlace de registro para que cree su contraseña.`);
       setNewEmail('');
+      setNewRole('staff');
       loadAdmins();
     } catch (error) {
       toast.error('No se pudo autorizar el correo. Verifica que no esté ya en la lista.');
     }
   };
 
-  const handleDeleteAdmin = (id, email) => {
+  const handleRoleChange = async (targetUser, nextRole) => {
+    const check = canChangeAdminRole({
+      targetEmail: targetUser.email,
+      currentAdminEmail: currentAuthUser?.email,
+      currentTargetRole: targetUser.role,
+      nextRole,
+      ownerCount
+    });
+
+    if (!check.allowed) {
+      toast.error(check.reason);
+      return;
+    }
+
+    try {
+      await updateAdminUserRole(targetUser.id, nextRole);
+      const roleLabel = normalizeAdminRole(nextRole) === 'owner' ? 'Propietario / Jefe' : 'Staff Operativo';
+      toast.success(`Rol de ${targetUser.email} actualizado a ${roleLabel}`);
+      loadAdmins();
+    } catch (error) {
+      toast.error(error?.message || 'No se pudo cambiar el rol. Asegúrate de haber aplicado la migración SQL de roles.');
+    }
+  };
+
+  const handleDeleteAdmin = (id, email, role) => {
     const revokeCheck = canRevokeAdminAccess({
       targetEmail: email,
       currentAdminEmail: currentAuthUser?.email,
-      totalAdmins: adminUsers.length
+      totalAdmins: adminUsers.length,
+      targetRole: role,
+      ownerCount
     });
 
     if (!revokeCheck.allowed) {
@@ -182,20 +219,93 @@ function AdminSecurityTab({ settings, setSettings }) {
     });
   };
 
+  if (!isOwner) {
+    return null;
+  }
+
   return (
     <div className="admin-content-card">
-      <div className="admin-tab-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2.5rem', background: 'linear-gradient(90deg, rgba(229, 169, 0, 0.05) 0%, transparent 100%)', padding: '1.5rem', borderRadius: '12px', borderLeft: '4px solid var(--accent-yellow)' }}>
+      <div className="admin-tab-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', background: 'linear-gradient(90deg, rgba(229, 169, 0, 0.05) 0%, transparent 100%)', padding: '1.5rem', borderRadius: '12px', borderLeft: '4px solid var(--accent-yellow)', flexWrap: 'wrap', gap: '1rem' }}>
         <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
           <div style={{ background: 'rgba(229, 169, 0, 0.1)', width: '56px', height: '56px', borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent-yellow)', boxShadow: '0 0 20px rgba(229, 169, 0, 0.15)' }}>
             <ShieldCheck size={32} />
           </div>
           <div className="admin-tab-title-group">
-            <h2 className="admin-card-title" style={{ fontSize: '1.8rem', marginBottom: '0.2rem', textShadow: '0 2px 10px rgba(229, 169, 0, 0.2)' }}>Seguridad y Accesos VIP</h2>
-            <p className="admin-card-subtitle" style={{ fontSize: '0.95rem', opacity: 0.8 }}>Centro de control absoluto. Decide quién entra y quién se queda fuera del panel.</p>
+            <h2 className="admin-card-title" style={{ fontSize: '1.8rem', marginBottom: '0.2rem', textShadow: '0 2px 10px rgba(229, 169, 0, 0.2)' }}>Seguridad, Roles y Auditoría</h2>
+            <p className="admin-card-subtitle" style={{ fontSize: '0.95rem', opacity: 0.8 }}>Panel exclusivo para Propietario / Jefe. Gestiona permisos y supervisa cada cambio hecho en Antana.</p>
           </div>
         </div>
       </div>
 
+      {/* Selector de Sub-Sección: Accesos & Roles vs. Bitácora de Auditoría */}
+      <div
+        style={{
+          display: 'flex',
+          gap: '0.6rem',
+          marginBottom: '1.6rem',
+          padding: '0.35rem',
+          borderRadius: '12px',
+          background: 'rgba(255, 255, 255, 0.03)',
+          border: '1px solid rgba(255, 255, 255, 0.07)',
+          flexWrap: 'wrap'
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setSubTab('access')}
+          style={{
+            flex: '1 1 220px',
+            padding: '0.8rem 1rem',
+            borderRadius: '9px',
+            border: 'none',
+            background: subTab === 'access' ? 'var(--accent-yellow)' : 'transparent',
+            color: subTab === 'access' ? 'black' : 'var(--text-secondary)',
+            fontWeight: subTab === 'access' ? '800' : '600',
+            fontSize: '0.9rem',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '0.5rem',
+            transition: 'all 0.2s ease'
+          }}
+        >
+          <ShieldCheck size={18} />
+          <span>Accesos, Roles VIP & Sesión</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSubTab('audit')}
+          style={{
+            flex: '1 1 220px',
+            padding: '0.8rem 1rem',
+            borderRadius: '9px',
+            border: 'none',
+            background: subTab === 'audit' ? 'var(--accent-yellow)' : 'transparent',
+            color: subTab === 'audit' ? 'black' : 'var(--text-secondary)',
+            fontWeight: subTab === 'audit' ? '800' : '600',
+            fontSize: '0.9rem',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '0.5rem',
+            transition: 'all 0.2s ease'
+          }}
+        >
+          <History size={18} />
+          <span>Bitácora de Auditoría & Respaldo</span>
+        </button>
+      </div>
+
+      {subTab === 'audit' ? (
+        <AdminAuditLogSection
+          items={items}
+          settings={settings}
+          currentUserEmail={currentAuthUser?.email}
+        />
+      ) : (
       <div className="admin-settings-form-layout">
 
         <div className="admin-settings-card glass" style={{ marginBottom: '1.5rem' }}>
@@ -440,17 +550,39 @@ function AdminSecurityTab({ settings, setSettings }) {
             </div>
           </div>
 
-          <form onSubmit={handleAddAdmin} className="admin-inline-form">
+          <form onSubmit={handleAddAdmin} className="admin-inline-form" style={{ flexWrap: 'wrap' }}>
             <input
               type="email"
               value={newEmail}
               onChange={(e) => setNewEmail(e.target.value)}
               placeholder="ejemplo@antana.com"
               className="admin-input"
-              style={{ flex: 1, padding: '1rem', background: 'rgba(0,0,0,0.4)', border: '1px solid var(--glass-border)', borderRadius: '8px', color: 'white', fontSize: '1rem' }}
+              style={{ flex: '1 1 220px', padding: '1rem', background: 'rgba(0,0,0,0.4)', border: '1px solid var(--glass-border)', borderRadius: '8px', color: 'white', fontSize: '1rem' }}
               required
             />
-            <button type="submit" className="cta-button" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', padding: '1rem 2rem', justifyContent: 'center' }}>
+            <select
+              value={newRole}
+              onChange={(e) => setNewRole(e.target.value)}
+              aria-label="Rol para el nuevo correo autorizado"
+              style={{
+                flex: '0 1 210px',
+                padding: '1rem',
+                background: 'rgba(0,0,0,0.55)',
+                border: '1px solid var(--glass-border)',
+                borderRadius: '8px',
+                color: 'white',
+                fontSize: '0.94rem',
+                fontWeight: '600',
+                cursor: 'pointer'
+              }}
+            >
+              {ADMIN_ROLES.map((r) => (
+                <option key={r.id} value={r.id} style={{ background: '#141414', color: 'white' }}>
+                  {r.id === 'owner' ? '👑 ' : '🛠️ '}{r.label}
+                </option>
+              ))}
+            </select>
+            <button type="submit" className="cta-button" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', padding: '1rem 1.8rem', justifyContent: 'center' }}>
               <UserPlus size={20} />
               <span>Autorizar Correo</span>
             </button>
@@ -504,30 +636,41 @@ function AdminSecurityTab({ settings, setSettings }) {
               <thead>
                 <tr style={{ background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--glass-border)', textAlign: 'left' }}>
                   <th style={{ padding: '1.2rem 1rem', color: 'var(--text-secondary)', fontWeight: '600' }}>Correo Electrónico</th>
-                  <th style={{ padding: '1.2rem 1rem', color: 'var(--text-secondary)', fontWeight: '600' }}>Fecha de Autorización</th>
+                  <th style={{ padding: '1.2rem 1rem', color: 'var(--text-secondary)', fontWeight: '600' }}>Rol Asignado</th>
+                  <th style={{ padding: '1.2rem 1rem', color: 'var(--text-secondary)', fontWeight: '600' }}>Fecha</th>
                   <th style={{ padding: '1.2rem 1rem', color: 'var(--text-secondary)', fontWeight: '600', textAlign: 'right' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan="3" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-secondary)' }}>Cargando lista VIP...</td>
+                    <td colSpan="4" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-secondary)' }}>Cargando lista VIP...</td>
                   </tr>
                 ) : adminUsers.length === 0 ? (
                   <tr>
-                    <td colSpan="3" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
+                    <td colSpan="4" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
                       No hay administradores registrados
                     </td>
                   </tr>
                 ) : (
                   adminUsers.map((user) => {
+                    const userRole = normalizeAdminRole(user.role, 'owner');
                     const isCurrentAdmin =
                       Boolean(currentAuthUser?.email) &&
                       user.email?.toLowerCase().trim() === currentAuthUser.email.toLowerCase().trim();
                     const revokeCheck = canRevokeAdminAccess({
                       targetEmail: user.email,
                       currentAdminEmail: currentAuthUser?.email,
-                      totalAdmins: adminUsers.length
+                      totalAdmins: adminUsers.length,
+                      targetRole: userRole,
+                      ownerCount
+                    });
+                    const roleChangeCheck = canChangeAdminRole({
+                      targetEmail: user.email,
+                      currentAdminEmail: currentAuthUser?.email,
+                      currentTargetRole: userRole,
+                      nextRole: userRole === 'owner' ? 'staff' : 'owner',
+                      ownerCount
                     });
 
                     return (
@@ -552,6 +695,42 @@ function AdminSecurityTab({ settings, setSettings }) {
                             )}
                           </div>
                         </td>
+                        <td style={{ padding: '1.2rem 1rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            {userRole === 'owner' ? (
+                              <Crown size={15} style={{ color: 'var(--accent-yellow)', flexShrink: 0 }} />
+                            ) : (
+                              <Wrench size={15} style={{ color: 'var(--accent-cyan)', flexShrink: 0 }} />
+                            )}
+                            <select
+                              value={userRole}
+                              disabled={!roleChangeCheck.allowed && userRole === 'owner'}
+                              onChange={(e) => handleRoleChange(user, e.target.value)}
+                              title={roleChangeCheck.allowed ? 'Cambiar rol de este usuario' : roleChangeCheck.reason}
+                              style={{
+                                padding: '0.35rem 0.65rem',
+                                borderRadius: '8px',
+                                border: userRole === 'owner'
+                                  ? '1px solid rgba(229, 169, 0, 0.45)'
+                                  : '1px solid rgba(0, 210, 255, 0.35)',
+                                background: userRole === 'owner'
+                                  ? 'rgba(229, 169, 0, 0.14)'
+                                  : 'rgba(0, 210, 255, 0.1)',
+                                color: userRole === 'owner' ? 'var(--accent-yellow)' : 'var(--accent-cyan)',
+                                fontWeight: '700',
+                                fontSize: '0.8rem',
+                                cursor: !roleChangeCheck.allowed && userRole === 'owner' ? 'not-allowed' : 'pointer'
+                              }}
+                            >
+                              <option value="owner" style={{ background: '#141414', color: 'white' }}>
+                                Jefe / Owner
+                              </option>
+                              <option value="staff" style={{ background: '#141414', color: 'white' }}>
+                                Staff Operativo
+                              </option>
+                            </select>
+                          </div>
+                        </td>
                         <td style={{ padding: '1.2rem 1rem', color: 'var(--text-muted)' }}>
                           {new Date(user.created_at).toLocaleDateString()}
                         </td>
@@ -568,7 +747,7 @@ function AdminSecurityTab({ settings, setSettings }) {
                               <KeyRound size={16} /> <span className="mobile-hidden" style={{ fontSize: '0.85rem', fontWeight: '600' }}>Recuperar</span>
                             </button>
                             <button
-                              onClick={() => handleDeleteAdmin(user.id, user.email)}
+                              onClick={() => handleDeleteAdmin(user.id, user.email, userRole)}
                               className="admin-btn-icon"
                               aria-disabled={!revokeCheck.allowed}
                               style={{
@@ -605,6 +784,7 @@ function AdminSecurityTab({ settings, setSettings }) {
         </div>
 
       </div>
+      )}
       <AlertModal 
         isOpen={modalConfig.isOpen}
         title={modalConfig.title}

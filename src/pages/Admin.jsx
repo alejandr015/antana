@@ -30,7 +30,7 @@ import AdminSecurityTab from '../components/admin/AdminSecurityTab';
 import { useBranding } from '../hooks/useBranding';
 
 function Admin() {
-  const { signOut, recordPresence } = useAuth();
+  const { signOut, recordPresence, isOwner } = useAuth();
   const [activeTab, setActiveTab] = useState('profile');
   useBranding(); // Asegura que el favicon se actualice incluso estando en la ruta /admin
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -71,6 +71,12 @@ function Admin() {
     };
     loadData();
   }, []);
+
+  useEffect(() => {
+    if (!isOwner && activeTab === 'security') {
+      setActiveTab('profile');
+    }
+  }, [isOwner, activeTab]);
 
   useEffect(() => {
     if (typeof recordPresence === 'function') {
@@ -293,14 +299,16 @@ function Admin() {
               {!isCollapsed && <span className="admin-nav-label">Límites de Pedido</span>}
             </button>
 
-            <button
-              onClick={() => { setActiveTab('security'); setIsMobileDrawerOpen(false); }}
-              className={`admin-nav-item ${activeTab === 'security' ? 'active' : ''}`}
-              title="Seguridad y Accesos"
-            >
-              <ShieldCheck size={20} className="admin-nav-icon" />
-              {!isCollapsed && <span className="admin-nav-label">Seguridad y Accesos</span>}
-            </button>
+            {isOwner && (
+              <button
+                onClick={() => { setActiveTab('security'); setIsMobileDrawerOpen(false); }}
+                className={`admin-nav-item ${activeTab === 'security' ? 'active' : ''}`}
+                title="Seguridad, Roles y Auditoría (Exclusivo Jefe)"
+              >
+                <ShieldCheck size={20} className="admin-nav-icon" />
+                {!isCollapsed && <span className="admin-nav-label">Seguridad y Auditoría</span>}
+              </button>
+            )}
           </div>
 
           {/* Pie de la barra lateral (Acciones) */}
@@ -394,8 +402,9 @@ function Admin() {
               />
             )}
 
-            {activeTab === 'security' && (
+            {isOwner && activeTab === 'security' && (
               <AdminSecurityTab
+                items={items}
                 settings={settings}
                 setSettings={setSettings}
               />
