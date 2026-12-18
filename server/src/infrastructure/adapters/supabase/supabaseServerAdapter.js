@@ -8,8 +8,8 @@ import { DomainError } from '../../../domain/errors.js';
  * mientras la lógica de negocio y caché viven desacopladas en el servidor Node.js.
  */
 export const createSupabaseServerAdapter = ({
-  supabaseUrl = process.env.SUPABASE_URL,
-  supabaseAnonKey = process.env.SUPABASE_ANON_KEY
+  supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL,
+  supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY
 } = {}) => {
   if (!supabaseUrl || !supabaseAnonKey) {
     throw new Error(
